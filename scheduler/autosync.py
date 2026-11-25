@@ -21,7 +21,7 @@ import os
 import sys
 import traceback
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from . import clock, gcal
 from . import google as gsvc
@@ -32,6 +32,7 @@ from .storage import MAIN_ID, Store, all_periods, read_period
 
 SETTING = "gcal_autosync"        # {"on": bool, "extras": bool}
 LAST = "gcal_autosync_last"      # the last run: when, what, how it went
+FROM = "gcal_autosync_from"      # 'YYYY-MM-DD': dates before this are never sent (or removed)
 EVENING_HOUR = 17                # the daily run: 5 PM Pacific
 
 
@@ -47,6 +48,21 @@ def settings(store: Store) -> dict:
 
 def save_settings(store: Store, on: bool, extras: bool) -> None:
     store.set_setting(SETTING, json.dumps({"on": bool(on), "extras": bool(extras)}))
+
+
+def sync_from(store: Store) -> date | None:
+    """Automatic (and "Update now") syncs leave every date before this alone: nothing is added,
+    changed or removed there. For weeks the club scheduled some other way (e.g. imported off the
+    handwritten sheets) whose events are already on the calendars by hand."""
+    try:
+        raw = store.get_setting(FROM)
+        return date.fromisoformat(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def save_sync_from(store: Store, d: date | None) -> None:
+    store.set_setting(FROM, d.isoformat() if d else "")
 
 
 def last_run(store: Store) -> dict | None:
@@ -142,7 +158,12 @@ def sync(store: Store, secrets, teams: set[str] | None = None, who: str = "Autom
     if not opts["extras"]:
         links = {k: v for k, v in links.items() if k[0] != "Program"}
     address = _secret(secrets, "CLUB_ADDRESS") or ""
+    first = sync_from(store)
     for s_, e_, practices, local_rows, cleaned in _published_ranges(payload):
+        if first is not None:  # dates before "send dates from" are left alone
+            if e_ < first:
+                continue
+            s_ = max(s_, first)
         if cleaned is None:
             out.errors.append(f"{s_:%b %-d}–{e_:%b %-d}: the schedule's inputs have a problem; skipped")
             continue
@@ -151,6 +172,7 @@ def sync(store: Store, secrets, teams: set[str] | None = None, who: str = "Autom
             practices, local_rows if opts["extras"] else None, cleaned.tournaments if opts["extras"] else [],
             cleaned.teams, gcal.with_program_shorthand(links, cleaned.locals), s_, e_, "", address, side,
             cleaned.locals, cleaned.closures, cleaned.hours)
+        evs = [e for e in evs if _day(e.end) >= s_ and _day(e.start) <= e_]
         cals = set(links.values())
         if teams is not None:  # just these teams' calendars (and their whole club calendars)
             mine = {e.calendar_id for e in evs if e.target in {f"Team: {t}" for t in teams}}
@@ -173,6 +195,44 @@ def sync(store: Store, secrets, teams: set[str] | None = None, who: str = "Autom
         out.skipped = "nothing published to sync"
     _remember(store, who, out, teams)
     return out
+
+
+def _day(v) -> date:
+    return v.date() if isinstance(v, datetime) else v
+
+
+def _ev_day(ev: dict) -> date | None:
+    try:
+        return date.fromisoformat(gcal._start_of(ev)[:10])
+    except ValueError:
+        return None
+
+
+def removal_plan(store: Store, secrets, start: date, end: date, client=None) -> gcal.Plan:
+    """Every event this app made, starting start..end, on every linked calendar (team, club and
+    program): what "Take the app's events off these dates" would remove. Reads only.
+    Events added by hand are never in it."""
+    p = gcal.Plan()
+    rec = store.get(MAIN_ID)
+    client = client or client_for(store, secrets)
+    if rec is None or client is None:
+        p.errors.append("no schedule yet" if rec is None
+                        else "Google Calendar isn't connected (Access → Google connection)")
+        return p
+    inp = ScheduleInput.from_records(rec["payload"].get("inputs", {}))
+    for cid in sorted(set(gcal.links_from(inp.calendars).values())):
+        try:
+            evs = client.app_events(cid, start, end)
+        except Exception as ex:  # noqa: BLE001
+            p.errors.append(f"{cid}: {ex}")
+            continue
+        for ev in evs:
+            d = _ev_day(ev)
+            if d is not None and start <= d <= end:  # starts on these dates (not one running into them)
+                st_ = ev.get("start", {})
+                p.delete.append((cid, ev["id"], ev.get("summary", ""),
+                                 st_.get("date") or str(st_.get("dateTime", ""))[:16].replace("T", " ")))
+    return p
 
 
 def _remember(store: Store, who: str, out: Outcome, teams) -> None:

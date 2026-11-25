@@ -107,3 +107,57 @@ def test_problems_are_logged_and_emailed_once_an_hour(store):
     assert len(sent) == 1 and "boss@sdvbc.org" in sent[0][0]
     log = [x for x in store.activity(10) if x["action"] == "Error"]
     assert len(log) == 2 and "ValueError: boom" in log[0]["detail"]
+
+
+class DatedGoogle(FakeGoogle):
+    """Like Google: listing a calendar only returns events on the dates asked for."""
+    def app_events(self, cid, start, end):
+        from scheduler.autosync import _ev_day
+        return [e for e in super().app_events(cid, start, end) if start <= _ev_day(e) <= end]
+
+
+@pytest.fixture()
+def dated(monkeypatch):
+    g = DatedGoogle()
+    monkeypatch.setattr(autosync, "client_for", lambda store, secrets: g)
+    return g
+
+
+def _days(g):
+    from scheduler.autosync import _ev_day
+    return [_ev_day(e) for c in g.cals.values() for e in c.values()]
+
+
+def test_dates_before_send_from_are_never_sent(store, dated):
+    _setup(store)
+    first = date(2026, 11, 15)
+    autosync.save_sync_from(store, first)
+    assert autosync.sync_from(store) == first
+    out = autosync.sync(store, {}, force=True)
+    assert out.added and all(d >= first for d in _days(dated))
+    assert autosync.sync(store, {}, force=True).summary() == "already up to date"
+
+
+def test_send_from_leaves_earlier_events_alone(store, dated):
+    _setup(store)
+    autosync.sync(store, {}, force=True)                 # everything went out
+    before = sum(d < date(2026, 11, 15) for d in _days(dated))
+    assert before
+    autosync.save_sync_from(store, date(2026, 11, 15))
+    out = autosync.sync(store, {}, force=True)
+    assert out.removed == 0 and sum(d < date(2026, 11, 15) for d in _days(dated)) == before
+
+
+def test_removing_the_apps_events_off_some_dates(store, dated):
+    _setup(store)
+    autosync.sync(store, {}, force=True)
+    dated.cals.setdefault("team-x", {})["hand"] = {"id": "hand", "summary": "By hand",
+                                                    "start": {"date": "2026-11-03"}}
+    s, e = date(2026, 11, 1), date(2026, 11, 14)
+    p = autosync.removal_plan(store, {}, s, e)
+    n_in = sum(s <= d <= e for d in _days(dated)) - 1    # minus the hand-made one
+    assert len(p.delete) == n_in > 0
+    from scheduler import gcal
+    gcal.apply(p, dated)
+    assert [d for d in _days(dated) if s <= d <= e] == [date(2026, 11, 3)]   # only the hand-made one is left
+    assert any(d > e for d in _days(dated))

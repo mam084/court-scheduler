@@ -584,6 +584,23 @@ def _automatic(client):
                                                                       if on and extras else ""))
             st.session_state.flash = f"Automatic Google Calendar updates are {'on' if on else 'off'}."
             st.rerun()
+        first = autosync.sync_from(store)
+        c3, c4 = st.columns([1, 2])
+        new_first = c3.date_input("Only send dates from", value=first, format="MM/DD/YYYY", key="auto_cal_from",
+                                  help="Automatic updates and \u201cUpdate every calendar now\u201d leave every date "
+                                       "before this alone: nothing is added, changed or removed there. Use it for "
+                                       "weeks that were scheduled some other way and are already on the calendars "
+                                       "by hand. Clear it to send every published date.")
+        c4.caption("Earlier published dates stay in the app but never go to Google Calendar. "
+                   + (f"Now sending from **{first:%a %b %-d}**." if first else "Now sending every published date."))
+        if new_first != first:
+            autosync.save_sync_from(store, new_first)
+            store.log(VIEWER.log_name, "Google Calendar",
+                      f"automatic updates send dates from {new_first:%b %-d, %Y}" if new_first
+                      else "automatic updates send every published date")
+            st.session_state.flash = ("Google Calendar updates now start " + f"{new_first:%a %b %-d}."
+                                      if new_first else "Google Calendar updates send every published date again.")
+            st.rerun()
         last = autosync.last_run(store)
         if last:
             when = pd.Timestamp(last["at"]).tz_convert("America/Los_Angeles").strftime("%a %b %-d, %-I:%M %p")
@@ -606,6 +623,49 @@ def _automatic(client):
             except Exception as e:  # noqa: BLE001
                 report("Updating Google Calendar (Update now)", e)
                 st.session_state.flash = f"Google Calendar wasn't updated: {e}"
+            st.rerun()
+        _remove_dates(client)
+
+
+def _remove_dates(client):
+    """Take every event the app made off some dates, on every linked calendar (events added by hand stay)."""
+    from scheduler import autosync
+    store, VIEWER, SECRETS = S.store, S.VIEWER, S.SECRETS
+    with st.expander("Take the app's events off some dates"):
+        st.caption("Removes every event this app put on the linked calendars (team, club and program) that "
+                   "starts on these dates. Events added by hand are never touched. To keep them from coming "
+                   "back, set **Only send dates from** above to the day after.")
+        c1, c2 = st.columns(2)
+        d0 = c1.date_input("From", key="rm_from", format="MM/DD/YYYY")
+        d1 = c2.date_input("Through", key="rm_to", format="MM/DD/YYYY")
+        if d1 < d0:
+            st.warning("\u201cThrough\u201d is before \u201cFrom\u201d.")
+            return
+        if st.button("Preview", disabled=client is None, key="rm_preview"):
+            with st.spinner("Reading the calendars…"):
+                st.session_state.rm_plan = (d0, d1, autosync.removal_plan(store, SECRETS, d0, d1, client))
+        got = st.session_state.get("rm_plan")
+        if not got or got[:2] != (d0, d1):
+            return
+        plan_ = got[2]
+        for err in plan_.errors:
+            st.caption(f"⚠️ {err}")
+        if not plan_.delete:
+            st.info(f"The app has no events on {d0:%b %-d}–{d1:%b %-d}.")
+            return
+        names = {c["id"]: c["name"] for c in (st.session_state.get("g_cals") or ("", []))[1]}
+        st.dataframe(plan_.table(names), hide_index=True, width="stretch")
+        if st.button(f"Remove these {len(plan_.delete)} events", type="primary", key="rm_go"):
+            bar = st.progress(0.0)
+            n, errs = gcal.apply(plan_, client, progress=bar.progress)
+            store.log(VIEWER.log_name, "Google Calendar",
+                      f"removed {n} of the app's events, {d0:%b %-d}–{d1:%b %-d}"
+                      + (f"; {len(errs)} failed" if errs else ""))
+            if errs:
+                report("Removing the app's Google Calendar events", "; ".join(errs[:5]))
+            st.session_state.pop("rm_plan", None)
+            st.session_state.flash = (f"Removed {n} events from {d0:%b %-d}–{d1:%b %-d}."
+                                      + (f" {len(errs)} couldn't be removed." if errs else ""))
             st.rerun()
 
 

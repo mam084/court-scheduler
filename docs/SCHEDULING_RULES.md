@@ -214,6 +214,8 @@ and privates.
   "practice". Only events the app made are ever changed. With automatic
   updates on, the calendars follow the schedule on published dates every
   evening and right after an approval (see `docs/SETUP_AUTOSYNC.md`).
+  Dates before **Only send dates from** are never sent, changed or removed
+  (for weeks scheduled outside the app that are already on the calendars by hand).
 
 ## Open question
 

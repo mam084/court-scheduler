@@ -59,6 +59,17 @@ hand goes right away; the scheduled ones wait until 5 PM. The run's log shows
 what changed ("3 added, 1 updated, 0 removed" or "already up to date"), and so
 does Publish → Automatic updates ("Last update").
 
+## Weeks scheduled some other way
+
+If some published weeks were scheduled outside the app (for example imported off the
+handwritten sheets) and their events are already on the calendars by hand:
+
+1. Publish → Automatic updates → **Only send dates from**: pick the first date the
+   app should own. Nothing before it is ever added, changed or removed again.
+2. If the app already sent those weeks, open **Take the app's events off some
+   dates**, pick the dates, Preview, then Remove. Only the app's own events go;
+   events added by hand stay.
+
 ## Good to know
 
 - GitHub fires the schedule at 4 and 5 PM Pacific (UTC doesn't follow daylight
