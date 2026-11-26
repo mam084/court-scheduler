@@ -251,6 +251,11 @@ def test_parsing():
         parse_times("6:00")
     assert parse_courts("1-3") == [1, 2, 3]
     assert parse_courts("TBD") == []
+    # Written out, as in the privates export or typed by hand (Nov 26, 2026: "Court 4" broke Privates rows)
+    assert parse_courts("Court 4") == [4] and parse_courts("Ct. 2") == [2] and parse_courts("Courts 1-3") == [1, 2, 3]
+    assert parse_courts("Court 1, Court 4") == [1, 4] and parse_courts("Practice court") == [8]  # the practice court
+    with pytest.raises(ValueError, match="isn't a court"):
+        parse_courts("Gym")
     assert parse_names("Jordan & Casey") == ["Jordan", "Casey"]
     assert parse_names("?") == []
     assert parse_date_ranges("11/2; 11/10-16; Nov 15-16", 2026) == [

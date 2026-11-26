@@ -722,21 +722,27 @@ def parse_slot(value) -> str | None:
 
 
 def parse_courts(value) -> list[int]:
-    """'1-3' -> [1,2,3]; '1, 4,5' -> [1,4,5]; 'All' -> courts 1-7; 'P' or
-    'Practice' -> the practice court (programs only); blank/'TBD' -> []."""
+    """'1-3' -> [1,2,3]; '1, 4,5' -> [1,4,5]; 'Court 4' / 'Ct 4' -> [4]; 'All' -> courts 1-7;
+    'P' or 'Practice' (court) -> the practice court (programs only); blank/'TBD' -> []."""
     if blank(value) or str(value).strip().lower() in ("tbd", "?"):
         return []
     if str(value).strip().lower() == "all":
         return list(COURTS)
     out: list[int] = []
     for part in parse_list(value):
-        if part.strip().lower().replace(" court", "").replace(" ct", "") in ("p", "pc", "practice", "prac"):
+        # 'Court 4', 'Ct 4', 'Ct. 4' and 'Courts 1-3' read as their numbers (the privates export says 'Court 4').
+        part = re.sub(r"\b(courts?|cts?)\b\.?", " ", part.strip().lower()).strip()
+        if part in ("p", "pc", "practice", "prac"):
             out.append(PRACTICE_COURT)
-        elif "-" in part:
-            a, b = (int(x) for x in part.split("-"))
-            out.extend(range(a, b + 1))
         else:
-            out.append(int(float(part)))
+            try:
+                if "-" in part:
+                    a, b = (int(x) for x in part.split("-"))
+                    out.extend(range(a, b + 1))
+                else:
+                    out.append(int(float(part)))
+            except ValueError:
+                raise ValueError(f"'{value}' isn't a court (use a number 1-7, or P for the practice court)") from None
     bad = [c for c in out if c not in ALL_COURTS]
     if bad:
         raise ValueError(f"Court(s) {bad} don't exist (courts are {COURTS[0]}-{COURTS[-1]}, "
