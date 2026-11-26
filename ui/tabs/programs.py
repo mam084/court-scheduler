@@ -28,7 +28,7 @@ from ui.state import S
 
 # The Locals sheet's column names, as they read in the Current programs table.
 PROGRAM_TABLE_NAMES = {"program": "Program", "short": "Printout", "side": "Side", "days": "Days", "time": "Time",
-                       "courts": "Courts", "coaches": "Coaches", "on_site": "On site", "dates": "Dates",
+                       "courts": "Courts", "coaches": "Coaches", "dates": "Dates",
                        "skip": "Cancelled", "holidays": "Runs on holidays", "sessions": "Sessions", "tag": "Tag",
                        "meeting": "Meeting"}
 
@@ -611,7 +611,9 @@ def _current(inp, start, end, cleaned, closures, ver):
                        "courts every week; pick one on the **Edit a program** tab to set them.")
         # Show the side the colors actually use (guessed from the name when blank).
         view["side"] = [program_side(s, n) or "Other" for s, n in zip(view["side"], view["program"])]
-        st.dataframe(view.rename(columns=PROGRAM_TABLE_NAMES), hide_index=True, width="stretch")
+        # on_site isn't shown: every program uses the club's courts, so the app ignores it.
+        st.dataframe(view.drop(columns=["on_site"], errors="ignore").rename(columns=PROGRAM_TABLE_NAMES),
+                     hide_index=True, width="stretch")
 
 
 def render():

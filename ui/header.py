@@ -12,7 +12,7 @@ from scheduler.labels import set_program_shorts
 from scheduler.views import range_label, short_list_text
 from ui.common import cleaned_inputs, mine, plural, tournament_note
 from ui.flags import compute, flags_panel
-from ui.nav import ADMIN_ONLY, ALL_VIEWS, TAB_ACCESS
+from ui.nav import ADMIN_ONLY, ALL_VIEWS, TAB_ACCESS, TAB_COURT, TAB_PUB, TAB_REVIEW
 from ui.nav import label as nav_label
 from ui.state import S
 
@@ -150,7 +150,7 @@ def render():
         m = result.metrics
         st.caption(f"**{range_label(start, end)}** (the scheduled dates you're looking at)"
                    + ("" if st.session_state.get("published") else " · not published yet"))
-        if CAN:  # the summary numbers are for the admins
+        if CAN and VIEW in (TAB_COURT, TAB_REVIEW, TAB_PUB):  # the admins' summary numbers, where they're used
             c = st.columns(6)
             c[0].metric("Practices", m["practices_scheduled"])
             c[1].metric("Missed", m["missed_practices"], help="Practices short of each team's weekly target")

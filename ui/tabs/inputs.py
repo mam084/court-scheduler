@@ -8,6 +8,9 @@ import streamlit as st
 from scheduler.data import ATTRS, COLUMNS
 from ui.state import S
 
+# Sheet columns the app ignores (every program uses the club's courts, so Locals' on_site doesn't matter).
+HIDDEN_COLUMNS = {"Locals": ("on_site",)}
+
 
 def render():
     """Inputs section."""
@@ -26,7 +29,7 @@ def render():
                         "days like `Mon` / `Weekdays`, dates like `11/10-11/16`, times like `5:30` or `3:45` "
                         "(blank = any).",
         "Wishlist": "Ranked day/time wishes. choice 1 or 2. Blank days = any day.",
-        "Locals": "Programs. side = Girls / Boys (colors). Every program uses our courts (on_site is ignored). "
+        "Locals": "Programs. side = Girls / Boys (colors). Every program uses our courts. "
                   "Times like `5:30`, `3:45-7:20`, JumpStart `3:30` / `4:30`, weekend `9AM-1PM`. "
                   "Courts like `1-4`, `P` for the practice court; blank/TBD until known. "
                   "skip = single dates it doesn't run (`11/12; 11/26`). Easier: use the Programs tab.",
@@ -65,6 +68,8 @@ def render():
             df = df[COLUMNS[sheet]].astype(object)
             df = df.map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
                         or str(v) in ("None", "nan", "NaT") else str(v)).astype(object)
-            edited = st.data_editor(df, num_rows="dynamic", width="stretch",
+            # Columns the app ignores stay in the sheet (old spreadsheets still import) but aren't shown.
+            shown = [c for c in COLUMNS[sheet] if c not in HIDDEN_COLUMNS.get(sheet, ())]
+            edited = st.data_editor(df, num_rows="dynamic", width="stretch", column_order=shown,
                                     key=f"edit_{attr}_{sig_key}", hide_index=True)
             setattr(inp, attr, edited)

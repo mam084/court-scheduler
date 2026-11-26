@@ -3,18 +3,18 @@ solver settings)."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import streamlit as st
 
 from scheduler import ScheduleInput, access
 from scheduler.data import merge_import
 from scheduler.solver import week_start
-from scheduler.storage import MAIN_ID, current_period, database_url, period_key
+from scheduler.storage import MAIN_ID, database_url
 from scheduler.views import range_label
 from ui import dates
 from ui.common import blank_template, bound, coach_names, pending_requests_count, plural, saved_list
-from ui.session import period_label, schedule_dates
+from ui.session import schedule_dates
 from ui.state import S
 
 
@@ -102,25 +102,6 @@ def render():
                       help="Rebuilding moves only the practices that have to move, starting from the last "
                            "published schedule (or the version you restored, or the current one if nothing's "
                            "published). Turn off to start fresh.")
-            old = [p for p in saved if p["id"] != MAIN_ID]
-            if old:
-                with st.expander("Old saved schedules"):
-                    st.caption("From before the club had one schedule. Bring one's dates in (its schedule and "
-                               "published versions; the club's teams and programs stay as they are here).")
-                    o_pick = st.selectbox("Schedule", [p["id"] for p in old], format_func=names.get, key="old_pick")
-                    if st.button("Add its dates", width="stretch"):
-                        rec_o = store.get(o_pick)
-                        if rec_o is not None:
-                            ent = current_period(rec_o["payload"])
-                            k = period_key(date.fromisoformat(ent["start"]), date.fromisoformat(ent["end"]))
-                            if k == dates.active_key() or k in st.session_state.periods:
-                                st.error("Those dates are already on the calendar.")
-                            else:
-                                st.session_state.periods[k] = ent
-                                st.session_state.periods_dirty.add(k)
-                                st.session_state._force_save = True
-                                st.session_state.flash = f"Added {period_label(ent)} to the calendar."
-                                st.rerun()
             if not store.permanent:
                 st.caption("⚠️ Saved on the app server only: it survives refreshes but can be cleared when the app "
                            "restarts. Connect a database (see README) to keep schedules permanently.")

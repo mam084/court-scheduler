@@ -82,7 +82,6 @@ def test_first_open_moves_an_old_saved_schedule_into_the_one_schedule(db):
     assert not at.exception
     main = db.get(MAIN_ID)
     assert main is not None and main["payload"]["inputs"] == db.get("old2")["payload"]["inputs"]
-    assert any(e.label == "Old saved schedules" for e in at.sidebar.expander)
 
 
 def test_link_reopens_schedule_with_its_programs(db):
