@@ -14,17 +14,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from .config import (
-    ALL_COURTS,
-    PRACTICE_COURT,
-    SLOT_KEYS,
-    SLOT_TIMES,
-    SLOTS,
-    WEEK_ORDER,
-    WEEKDAYS,
-    court_name,
-    court_short,
-)
+from .config import ALL_COURTS, PRACTICE_COURT, SLOT_KEYS, SLOTS, WEEK_ORDER, WEEKDAYS, court_name, court_short
 from .solver import ScheduleResult, week_start
 from .views import _hit
 

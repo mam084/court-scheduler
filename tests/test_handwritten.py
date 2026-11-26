@@ -24,16 +24,16 @@ def test_times_as_written_on_the_sheet():
 
 
 def test_rows_become_add_edits_with_sheet_labels():
-    csv = ("date,day,court,start,end,team,note\n"
-           "2026-12-02,Wed,2,17:30,19:20,S13-B,\n"
-           "2026-12-03,Thu,1,15:45,17:30,13-B,\n"
-           "2026-12-02,Wed,2,19:20,21:10,14-CA,\n"
-           "2026-12-01,Tue,6,15:45,17:30,14-C,\n"
-           "2026-11-29,Sun,2,11:00,13:00,S14-B,\n"
-           "2026-11-29,Sun,7,9:00,11:00,16-D&D,\n"
-           "2026-11-29,Sun,7,9:00,11:00,16-D&D,\n"
-           "2026-12-02,Wed,3,17:30,19:20,99-Z,\n"
-           "2026-12-02,Wed,9,17:30,19:20,16-E,\n").encode()
+    csv = (b"date,day,court,start,end,team,note\n"
+           b"2026-12-02,Wed,2,17:30,19:20,S13-B,\n"
+           b"2026-12-03,Thu,1,15:45,17:30,13-B,\n"
+           b"2026-12-02,Wed,2,19:20,21:10,14-CA,\n"
+           b"2026-12-01,Tue,6,15:45,17:30,14-C,\n"
+           b"2026-11-29,Sun,2,11:00,13:00,S14-B,\n"
+           b"2026-11-29,Sun,7,9:00,11:00,16-D&D,\n"
+           b"2026-11-29,Sun,7,9:00,11:00,16-D&D,\n"
+           b"2026-12-02,Wed,3,17:30,19:20,99-Z,\n"
+           b"2026-12-02,Wed,9,17:30,19:20,16-E,\n")
     rows, problems = to_overrides(read_rows(csv, "x.csv"), TEAMS)
     got = {(r["team"], r["date"], r["time"], r["court"]) for r in rows}
     assert got == {("13 Black", "12/02/2026", "5:30", "2"), ("13-Bea", "12/03/2026", "3:45", "1"),

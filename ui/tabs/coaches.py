@@ -165,7 +165,8 @@ def render():
                     st.markdown(f"**{coach}'s privates** · {plural(len(mine_p), 'session')}")
                     st.dataframe(pd.DataFrame([{"Date": f"{p['date']:%a %b %-d}",
                                                 "Time": f"{p['time']}–{p['end_label']}",
-                                                "Court": court_name(p["court"]), "Type": pv.TYPE_LABELS[p["type"]], "Team": p["team"],
+                                                "Court": court_name(p["court"]), "Type": pv.TYPE_LABELS[p["type"]],
+                                                "Team": p["team"],
                                                 "Player": p["player"]} for p in mine_p]),
                                  hide_index=True, width="stretch")
                 st.download_button("Export to personal calendar (.ics)",

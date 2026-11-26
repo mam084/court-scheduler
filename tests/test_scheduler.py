@@ -1000,7 +1000,8 @@ def test_rule_order():
     assert W["weekend"] > W["coach_gap"] > W["assistant_nodate"] >= W["assistant_conflict"]
     # Back-to-back days beat every day/time preference put together, a weekend still beats them
     # plus a 7:20 with 5:30 open.
-    assert W["consecutive_days"] > W["wish_day_miss"] + W["not_preferred_day"] + W["wish_time_miss"] + W["not_preferred"]
+    assert W["consecutive_days"] > (W["wish_day_miss"] + W["not_preferred_day"] + W["wish_time_miss"]
+                                    + W["not_preferred"])
     assert W["weekend"] > W["consecutive_days"] + W["thu_fri"]
     for hi, lo in zip(order, order[1:]):
         assert hi > lo, (hi, lo)
@@ -2318,7 +2319,7 @@ def test_court_1_over_court_7_for_the_higher_mens_pair():
     r = solve(_inp(teams, wishlist=wish, locals_=locals_), date(2026, 11, 8), date(2026, 11, 14), time_limit_s=10)
     pr = r.assignments[r.assignments["kind"] == "Practice"]
     checked = 0
-    for d, g in pr.groupby("date"):
+    for _d, g in pr.groupby("date"):
         ct = dict(zip(g["name"], g["court"]))
         if {"18 Black", "17 Black"} <= set(ct) and ct["18 Black"] == ct["17 Black"]:
             assert ct["18 Black"] == 1, ct
@@ -2361,7 +2362,7 @@ def test_no_thursday_friday_even_over_a_preferred_day():
     avail = [{"who": "16-Tia", "type": "No", "days": "Mon, Tue"}]
     wish = [{"team": "16-Tia", "choice": 1, "days": "Wed, Thu, Fri", "times": "5:30"}]
     r = solve(_inp(teams, avail, wishlist=wish), date(2026, 11, 8), date(2026, 11, 21), time_limit_s=10)
-    for ws, g in r.assignments[r.assignments["kind"] == "Practice"].groupby(
+    for _ws, g in r.assignments[r.assignments["kind"] == "Practice"].groupby(
             r.assignments["date"].map(week_start)):
         assert set(g["day"]) != {"Thu", "Fri"}, g
 

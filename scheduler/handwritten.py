@@ -56,7 +56,8 @@ def slot_for(d: date, value) -> str:
         return table[(h + 12, mi)]
     if not weekend and (h, mi) in _DAYTIME_START:  # "9-11", "1-3" on a weekday: a daytime block
         return _DAYTIME_START[(h, mi)]
-    raise ValueError(f"'{value}' isn't a {'weekend block' if weekend else 'weekday practice (or 9-11, 11-1, 1-3)'} time")
+    kind = "weekend block" if weekend else "weekday practice (or 9-11, 11-1, 1-3)"
+    raise ValueError(f"'{value}' isn't a {kind} time")
 
 
 def read_rows(data: bytes, filename: str = "") -> pd.DataFrame:
@@ -77,7 +78,7 @@ def to_overrides(df: pd.DataFrame, teams, existing: pd.DataFrame | None = None) 
     so the list is kept as written even when a team has 3 that week."""
     lm = label_map((t.name, t.club) for t in teams)
     lookup: dict[str, str] = {}
-    for full, lab in lm.items():
+    for full in lm:
         lookup.setdefault(_norm(full), full)
     exact = {lab: full for full, lab in lm.items()}  # 14-C and 14-Ca are different teams
     lower: dict[str, list[str]] = {}

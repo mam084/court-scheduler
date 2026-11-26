@@ -1586,7 +1586,7 @@ def _assign_courts(booked, T, courts_on, weights, seed=0, time_limit_s=10.0, fix
             doubled |= db
         if rnd == 0:
             seen = defaultdict(Counter)
-            for (t, d, s), c in court_of.items():
+            for (t, _d, _s), c in court_of.items():
                 seen[t][c] += 1
             for t in T:
                 if t not in homes and seen[t]:

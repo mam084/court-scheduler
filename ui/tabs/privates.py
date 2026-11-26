@@ -135,8 +135,8 @@ def render():
     st.download_button("Download every coach's privates (Excel)",
                        lambda: pv.to_excel(privs, coach_opts, pv.conflicts(privs, a_now, closures)),
                        f"privates_{start:%Y%m%d}.xlsx",
-                       help="A Coaches sheet with every coach and their player / team / coach's reps counts, one list of "
-                            "all privates, and a sheet per coach.")
+                       help="A Coaches sheet with every coach and their player / team / coach's reps counts, "
+                            "one list of all privates, and a sheet per coach.")
 
 
 # ---- Changing or cancelling a booked private (Nov 20, 2026) ---------------------------------------

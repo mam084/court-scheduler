@@ -22,8 +22,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .config import DAYS, PRACTICE_COURT, PRIVATE_MINUTES, SLOT_TIMES, court_name, court_short
-from .hours import span_of
 from .data import blank, parse_courts, to_date
+from .hours import span_of
 
 # The three kinds of private (Nov 2026): a player private (the default), a team private, and a
 # coach's personal reps (the coach's own training). "Personal" in older sheets meant a player private.

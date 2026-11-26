@@ -17,13 +17,13 @@ from datetime import date, timedelta
 import pandas as pd
 
 from .config import (
-    is_custom_slot,
     COURTS,
     PRACTICE_COURT,
     SLOT_TIMES,
     WEEK_ORDER,
     WEEKDAY_KEYS,
     WEEKEND_KEYS,
+    is_custom_slot,
     week_start,
 )
 from .hours import clock, short_label, slot_span
@@ -68,7 +68,8 @@ h1 { font-size: 20px; margin: 0 0 4px; }
    still prints on its two pages at about the same size. */
 .ln { display: flex; gap: 3px; line-height: 18px; min-height: 19px; padding-top: 1px; box-sizing: border-box; }
 .ln .t { flex: 0 0 auto; color: #555b66; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ln .w { flex: 1 1 0; min-width: 0; font-weight: 600; font-size: 17px; letter-spacing: -.1px; text-align: right; overflow-wrap: break-word; }
+.ln .w { flex: 1 1 0; min-width: 0; font-weight: 600; font-size: 17px; letter-spacing: -.1px; text-align: right;
+        overflow-wrap: break-word; }
 .wk .ln { min-height: 20px; padding-top: 1px; }
 .pp td.box.wkb { padding: 4px 5px 2px; }
 .ln .w small { font-weight: 400; color: #555; font-size: 12px; }

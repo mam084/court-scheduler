@@ -41,7 +41,6 @@ def render():
             if AUTH_ON:
                 st.button("Sign out", on_click=st.logout, key="signout")
         VIEWER = access.Viewer(ME, acting)
-        st.caption("🌙 Dark mode: **⋮** (top right) → **Settings** → theme.")
         CAN = VIEWER.can_schedule
         S.update(VIEWER=VIEWER, CAN=CAN)  # switch_period below needs them
         saved = saved_list(database_url(), st.session_state.get("saved_ver", 0))
@@ -125,6 +124,8 @@ def render():
             if not store.permanent:
                 st.caption("⚠️ Saved on the app server only: it survives refreshes but can be cleared when the app "
                            "restarts. Connect a database (see README) to keep schedules permanently.")
+        st.divider()
+        st.caption("🌙 Dark mode: **⋮** (top right) → **Settings** → theme.")
     S.update(VIEWER=VIEWER, CAN=CAN, saved=saved, names=names, run_pressed=run)
 
 

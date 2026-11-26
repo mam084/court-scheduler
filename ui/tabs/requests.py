@@ -290,7 +290,8 @@ def render():
                     hide_index=True, width="stretch")
     else:
         st.markdown("Your requests. Ask for a move, extra practice or cancellation in **Edit practices**, and for a "
-                    "private, or to change or cancel one, in **Privates**. You'll get an email when a scheduling admin decides.")
+                    "private, or to change or cancel one, in **Privates**. You'll get an email when a scheduling "
+                    "admin decides.")
         mine_ = store.requests(email=me_email) if me_email else []
         if not mine_:
             st.caption("No requests yet.")

@@ -153,7 +153,8 @@ def run():
                     st.session_state.result = solve(inp, start, end, time_limit_s=time_limit,
                                                     makeup_closures=makeup, previous=prev,
                                                     previous_pattern=prev_pat)
-                    st.session_state.flash = (f"“{restore_ver.get('label', 'That version')}” couldn't come back exactly with the "
+                    st.session_state.flash = (f"“{restore_ver.get('label', 'That version')}” couldn't come back "
+                                              "exactly with the "
                                               "current inputs, so the schedule was rebuilt as close to it as "
                                               "possible. See **Publish** for what differs.")
                 if not st.session_state.result.ok and _old_result is not None and _old_result.ok and not S.run_pressed:

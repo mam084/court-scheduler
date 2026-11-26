@@ -235,7 +235,8 @@ def test_program_over_its_whole_run():
                                  date(2027, 3, 9), {"Girls 14U Spring League"})
     days = sorted(set(rows["date"]))
     assert days[0] == date(2026, 12, 22) and days[-1] == date(2027, 3, 9)
-    assert date(2027, 1, 5) not in days and date(2027, 2, 16) not in days and set(rows["name"]) == {"Girls 14U Spring League"}
+    assert date(2027, 1, 5) not in days and date(2027, 2, 16) not in days
+    assert set(rows["name"]) == {"Girls 14U Spring League"}
     assert gcal.program_span([lp, other], {"Girls 14U Spring League"}) == (date(2026, 12, 22), date(2027, 3, 9))
     links = {("Program", "Girls 14U Spring League"): "g14"}
     evs, _ = gcal.desired_events(None, rows, [], [], links, date(2026, 12, 22), date(2027, 3, 9))
@@ -372,7 +373,7 @@ def test_local_tournaments_go_only_to_their_own_programs_and_side():
     for sides in ({lp.name: lp.side for lp in lps}, {}):
         evs, _ = gcal.desired_events(None, None, tns, [], links, date(2027, 1, 1), date(2027, 3, 31), "", "",
                                      sides, lps)
-        on = lambda cid: sorted(e.start for e in evs if e.calendar_id == cid)  # noqa: E731
+        on = lambda cid, evs=evs: sorted(e.start for e in evs if e.calendar_id == cid)  # noqa: E731
         assert on("cdave") == [j] and on("c14") == [j, f] and on("c14t") == [f]
         assert on("girls") == [j, f] and on("boys") == []
     assert gcal.program_span(lps[2:], {"Dave's Invite"},

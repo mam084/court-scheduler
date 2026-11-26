@@ -12,8 +12,8 @@ from scheduler.data import (
     blank,
     clock_label,
     format_sessions,
-    parse_courts,
     parse_clock,
+    parse_courts,
     parse_date_ranges,
     parse_days,
     parse_names,
@@ -25,6 +25,12 @@ from ui import dates
 from ui.common import plural
 from ui.flags import flags_panel
 from ui.state import S
+
+# The Locals sheet's column names, as they read in the Current programs table.
+PROGRAM_TABLE_NAMES = {"program": "Program", "short": "Printout", "side": "Side", "days": "Days", "time": "Time",
+                       "courts": "Courts", "coaches": "Coaches", "on_site": "On site", "dates": "Dates",
+                       "skip": "Cancelled", "holidays": "Runs on holidays", "sessions": "Sessions", "tag": "Tag",
+                       "meeting": "Meeting"}
 
 SLOT_CHOICES = list(SLOT_KEYS)  # every time, in time order: any of them on any day
 
@@ -44,7 +50,8 @@ def program_defaults(row: dict | None, row_i=None) -> dict:
     start, cleaned = S.start, S.cleaned
     if row is None:
         return {"name": "", "side": "Girls", "on_site": True, "days": [], "holidays": False,
-                "p_start": None, "p_end": None, "times": [], "own": [], "courts": [], "coaches_sel": [], "coaches_new": "",
+                "p_start": None, "p_end": None, "times": [], "own": [], "courts": [], "coaches_sel": [],
+                "coaches_new": "",
                 "tourns": [], "sessions": [], "tag": "", "meeting": "Practice"}
     yr = start.year
     try:
@@ -291,8 +298,9 @@ def program_form(key: str, dv: dict, submit_labels: list[str]):
         for i, lab in enumerate(submit_labels):
             if cols[i].form_submit_button(lab, type="primary" if i == 0 else "secondary", width="stretch"):
                 clicked = lab
-    return clicked, dict(name=name, short=short, side=side, on_site=on_site, holidays=holidays, days=days, p_start=p_start,
-                         p_end=p_end, times=times, own=own, courts=courts, coaches_sel=coaches_sel, coaches_new=coaches_new,
+    return clicked, dict(name=name, short=short, side=side, on_site=on_site, holidays=holidays, days=days,
+                         p_start=p_start, p_end=p_end, times=times, own=own, courts=courts, coaches_sel=coaches_sel,
+                         coaches_new=coaches_new,
                          tourns=tourns, sessions=sessions, tag=tag, meeting=meeting, share=share)
 
 
@@ -445,19 +453,11 @@ def done_msg(what: str) -> str:
 
 
 
-def render():
-    """Programs section."""
-    inp, start, end, cleaned, closures = S.inp, S.start, S.end, S.cleaned, S.closures
-    st.markdown("Programs (locals, JumpStart, leagues…) are blocked off on their courts, and the practice "
-                "schedule is rebuilt around them when you save.")
-    flags_panel("program", key="flags_prog", expanded=True)
-    st.toggle("Rebuild the schedule each time I save a program", value=True, key="prog_autobuild",
-              help="Turn off to change several programs in a row, then press Auto-schedule once at the end.")
-    ver = st.session_state.get("locals_ver", 0)
-
-    # ---- edit an existing program
-    if not inp.locals.empty:
-        st.subheader("Edit a program")
+def _edit(inp, start, end, cleaned, closures, ver):
+    """Edit or delete one of the programs."""
+    if inp.locals.empty:
+        st.caption("No programs yet: add one on the **Add a program** tab.")
+    else:
         labels = [f"{r['program']} · {r['days']} · {r['time']}"
                   + (f" · {r['dates']}" if str(r["dates"]).strip() else "")
                   for _, r in inp.locals.fillna("").iterrows()]
@@ -508,9 +508,12 @@ def render():
                                                              if t_rows else ""))
                         st.rerun()
 
-    # ---- one session more or less
-    if not inp.locals.empty and cleaned is not None:
-        st.subheader("Add or cancel one session")
+
+def _one_session(inp, start, end, cleaned, closures, ver):
+    """Add one extra session of a program, or cancel (and bring back) one."""
+    if inp.locals.empty or cleaned is None:
+        st.caption("No programs yet: add one on the **Add a program** tab.")
+    else:
         st.caption("For a single week: cancel one session (e.g. a holiday or low sign-ups) or add one extra. "
                    "The rest of the program stays as it is.")
         prog_names = list(dict.fromkeys(str(n).strip() for n in inp.locals["program"] if not blank(n)))
@@ -577,8 +580,9 @@ def render():
                     st.session_state.flash = done_msg(f"Brought back {plural(len(undo_sk), 'session')} of {one_prog}")
                     st.rerun()
 
-    # ---- add a program
-    st.subheader("Add a program")
+
+def _add(inp, start, end, cleaned, closures, ver):
+    """Add a new program."""
     clicked, v = program_form("add_program", program_defaults(None), ["Add program"])
     if clicked:
         problems, row = program_row(v)
@@ -594,8 +598,9 @@ def render():
                                               + (f" with {plural(len(t_rows), 'tournament date')}" if t_rows else ""))
             st.rerun()
 
-    # ---- list
-    st.subheader("Current programs")
+
+def _current(inp, start, end, cleaned, closures, ver):
+    """Every program, as a table."""
     if inp.locals.empty:
         st.caption("No programs yet.")
     else:
@@ -603,11 +608,29 @@ def render():
         undated = sorted({str(r["program"]).strip() for _, r in view.iterrows() if not str(r["dates"]).strip()})
         if undated:
             st.warning(f"**No start and end date:** {', '.join(undated)}. Until they have dates they block their "
-                       "courts every week; pick one under **Edit a program** to set them.")
+                       "courts every week; pick one on the **Edit a program** tab to set them.")
         # Show the side the colors actually use (guessed from the name when blank).
         view["side"] = [program_side(s, n) or "Other" for s, n in zip(view["side"], view["program"])]
-        st.dataframe(view.rename(columns={"program": "Program", "short": "Printout", "side": "Side", "days": "Days", "time": "Time",
-                                          "courts": "Courts", "coaches": "Coaches",
-                                          "dates": "Dates", "skip": "Cancelled", "sessions": "Sessions",
-                                          "tag": "Tag", "meeting": "Meeting"}),
-                     hide_index=True, width="stretch")
+        st.dataframe(view.rename(columns=PROGRAM_TABLE_NAMES), hide_index=True, width="stretch")
+
+
+def render():
+    """Programs section."""
+    inp, start, end, cleaned, closures = S.inp, S.start, S.end, S.cleaned, S.closures
+    st.markdown("Programs (locals, JumpStart, leagues…) are blocked off on their courts, and the practice "
+                "schedule is rebuilt around them when you save.")
+    flags_panel("program", key="flags_prog", expanded=True)
+    st.toggle("Rebuild the schedule each time I save a program", value=True, key="prog_autobuild",
+              help="Turn off to change several programs in a row, then press Auto-schedule once at the end.")
+    ver = st.session_state.get("locals_ver", 0)
+    args = (inp, start, end, cleaned, closures, ver)
+    t_list, t_edit, t_one, t_add = st.tabs(["Current programs", "Edit a program", "Add or cancel one session",
+                                            "Add a program"], key="prog_tabs")
+    with t_list:
+        _current(*args)
+    with t_edit:
+        _edit(*args)
+    with t_one:
+        _one_session(*args)
+    with t_add:
+        _add(*args)

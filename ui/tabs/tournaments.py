@@ -18,7 +18,8 @@ from ui.state import S
 def render():
     """Tournaments section."""
     inp, start, cleaned = S.inp, S.start, S.cleaned
-    st.markdown("**Local** tournaments are hosted here and take over their courts until 7 PM, or earlier if they end early (7:20 practices still "
+    st.markdown("**Local** tournaments are hosted here and take over their courts until 7 PM, or earlier if they "
+                "end early (7:20 practices still "
                 "happen), along with the coaches working them. "
                 "**Travel** tournaments don't use our courts, but the teams going can't practice those days, "
                 "avoid the days right before and after, and get priority for their two practices that week.")

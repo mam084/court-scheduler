@@ -342,14 +342,17 @@ def where_note(a: date, b: date, gaps: list[date]):
 
 
 def _picker(prefix: str, back, fwd, title: str):
-    c0, c1, c2, c3, c4 = st.columns([1, 2, 1, 1, 3], vertical_alignment="bottom")
-    c0.button("◀", key=f"{prefix}_prev", on_click=back[0], args=back[1], help=back[2], width="stretch")
+    """The week's (or month's) name on the left, and compact ◀ date ▶ Today controls on the right."""
+    c4, c0, c1, c2, c3 = st.columns([4, 0.6, 1.6, 0.6, 0.9], vertical_alignment="bottom")
+    c4.markdown(f"#### {title}")
+    c0.button(":material/chevron_left:", key=f"{prefix}_prev", on_click=back[0], args=back[1], help=back[2],
+              width="stretch")
     pk = f"{prefix}_pick"
     st.session_state[pk] = view_day()
     c1.date_input("Go to", key=pk, format="MM/DD/YYYY", on_change=_picked, args=(pk,))
-    c2.button("▶", key=f"{prefix}_next", on_click=fwd[0], args=fwd[1], help=fwd[2], width="stretch")
+    c2.button(":material/chevron_right:", key=f"{prefix}_next", on_click=fwd[0], args=fwd[1], help=fwd[2],
+              width="stretch")
     c3.button("Today", key=f"{prefix}_today", on_click=set_day, args=(clock.today(),), width="stretch")
-    c4.markdown(f"#### {title}")
 
 
 def week_picker(prefix: str) -> date:

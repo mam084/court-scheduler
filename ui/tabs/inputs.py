@@ -14,6 +14,7 @@ def render():
     inp = S.inp
     st.markdown("Edit any table, then press **Rebuild these dates** in the sidebar. "
                 "Download the tables as a spreadsheet to keep your changes.")
+    st.download_button("Download inputs (Excel)", inp.to_excel_bytes, "club_inputs.xlsx")
     help_ = {
         "Teams": "Girls teams can leave head_coach blank (taken from the name, e.g. 18-Jordan). "
                  "rank = pecking order within the age group, like `16-3` (easier: the Pecking order tab). "
@@ -44,25 +45,26 @@ def render():
         "Calendars": "Google Calendar links (easier: the Publish tab). kind = Team, Club or Program; name = the "
                      "team / club / program; calendar_id = the calendar's ID from its Google Calendar settings.",
         "Privates": "1-hour private lessons (easier: the Privates tab). time = start, like 4:00 PM. court = P "
-                    "(practice court) or 1-7. type = Player (the default), Team or Coach reps; team = which team, for team privates.",
-        "Tournaments": "type = Local (hosted here: blocks its courts and coaches until 7 PM, or until `ends` like 3 PM; "
-                       "blank courts = all; "
+                    "(practice court) or 1-7. type = Player (the default), Team or Coach reps; "
+                    "team = which team, for team privates.",
+        "Tournaments": "type = Local (hosted here: blocks its courts and coaches until 7 PM, or until `ends` "
+                       "like 3 PM; blank courts = all; "
                        "coaches = who's working it) or Travel "
                        "(away: the teams matching club + ages, or the listed teams, can't practice those days "
                        "and avoid the days right before and after). Ages like `15-16` or `14U`.",
     }
     sig_key = abs(hash((st.session_state.get("inp_sig"), st.session_state.get("locals_ver", 0)))) % 10**8
-    for sheet, attr in ATTRS.items():
-        st.subheader(sheet)
-        st.caption(help_.get(sheet, ""))
-        df = getattr(inp, attr).copy()
-        for c in COLUMNS[sheet]:
-            if c not in df.columns:
-                df[c] = None
-        df = df[COLUMNS[sheet]].astype(object)
-        df = df.map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
-                    or str(v) in ("None", "nan", "NaT") else str(v)).astype(object)
-        edited = st.data_editor(df, num_rows="dynamic", width="stretch",
-                                key=f"edit_{attr}_{sig_key}", hide_index=True)
-        setattr(inp, attr, edited)
-    st.download_button("Download inputs (Excel)", inp.to_excel_bytes, "club_inputs.xlsx")
+    sheets = list(ATTRS.items())
+    for (sheet, attr), tab in zip(sheets, st.tabs([sheet for sheet, _ in sheets], key="inputs_tabs")):
+        with tab:
+            st.caption(help_.get(sheet, ""))
+            df = getattr(inp, attr).copy()
+            for c in COLUMNS[sheet]:
+                if c not in df.columns:
+                    df[c] = None
+            df = df[COLUMNS[sheet]].astype(object)
+            df = df.map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
+                        or str(v) in ("None", "nan", "NaT") else str(v)).astype(object)
+            edited = st.data_editor(df, num_rows="dynamic", width="stretch",
+                                    key=f"edit_{attr}_{sig_key}", hide_index=True)
+            setattr(inp, attr, edited)

@@ -1,4 +1,4 @@
-"""The top of the page: the title, summary numbers, coverage flags, warnings and the section menu."""
+"""The top of the page: the title, the section menu, summary numbers, coverage flags and warnings."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from scheduler.views import range_label, short_list_text
 from ui.common import cleaned_inputs, mine, plural, tournament_note
 from ui.flags import compute, flags_panel
 from ui.nav import ADMIN_ONLY, ALL_VIEWS, TAB_ACCESS
+from ui.nav import label as nav_label
 from ui.state import S
 
 
@@ -85,7 +86,7 @@ def warnings_box(alerts: list[dict], coach_view: bool = False):
 
 
 def render():
-    """Title, numbers, flags and warnings; then the section menu. Records the chosen section."""
+    """Title and the section menu (records the chosen section), then numbers, flags and warnings."""
     ME = S.ME
     VIEWER = S.VIEWER
     CAN = S.CAN
@@ -95,6 +96,15 @@ def render():
     time_limit = S.time_limit
     result = S.result
     st.header(st.session_state.project_name)
+    # The section menu sits right under the title, so it's in the same place on every page
+    # (above the numbers and warnings, which come and go).
+    VIEWS = [v for v in ALL_VIEWS if (CAN or v not in ADMIN_ONLY)
+             and (v != TAB_ACCESS or (ME is not None and VIEWER.can_manage_access and VIEWER.acting_as is None))]
+    if st.session_state.get("nav") not in VIEWS:
+        st.session_state.nav = VIEWS[0]
+    VIEW = st.radio("Section", VIEWS, key="nav", horizontal=True, label_visibility="collapsed",
+                    format_func=nav_label)
+    S.update(VIEW=VIEW)
 
     try:
         cleaned = cleaned_inputs(inp, start, end)
@@ -254,12 +264,4 @@ def render():
             if c2.button("Update schedule", type="primary", width="stretch", key="upd_go"):
                 update_schedule()
 
-    # Navigation. Only the chosen section is built on each click (tabs would
-    # build every section every time), and the choice is remembered, so saving a
-    # program or removing something keeps you where you were.
-    VIEWS = [v for v in ALL_VIEWS if (CAN or v not in ADMIN_ONLY)
-             and (v != TAB_ACCESS or (ME is not None and VIEWER.can_manage_access and VIEWER.acting_as is None))]
-    if st.session_state.get("nav") not in VIEWS:
-        st.session_state.nav = VIEWS[0]
-    VIEW = st.radio("Section", VIEWS, key="nav", horizontal=True, label_visibility="collapsed")
-    S.update(result=result, VIEW=VIEW)
+    S.update(result=result)

@@ -238,7 +238,7 @@ class _SlotDict(dict):
         return dict.__contains__(self, key) or (_known(key) and dict.__contains__(self, key))
 
     def get(self, key, default=None):
-        return self[key] if key in self else default
+        return self[key] if key in self else default  # noqa: SIM401 (self.get would call itself)
 
 
 class _SlotList(list):

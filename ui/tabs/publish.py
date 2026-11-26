@@ -261,7 +261,6 @@ def _calendars():
     end = S.end
     published = S.published
     cleaned = S.cleaned
-    st.subheader("Google Calendar")
     st.markdown("Push a published version to the club's Google Calendars: each team's calendar gets its practices "
                 "and tournaments, each club calendar gets every practice and tournament on that side, and each "
                 "program's calendar gets its sessions. Only events this app made are ever changed or removed; "
@@ -672,8 +671,13 @@ def _remove_dates(client):
 def render():
     """Publish section."""
     dates.run_picker("pub_run")
-    _main()
-    if S.result is not None and S.cleaned is not None and S.published:
-        _emails()
-    if S.result is not None and S.cleaned is not None:
-        _calendars()
+    t_pub, t_cal = st.tabs(["Publish & changes", "Google Calendar"], key="pub_tabs")
+    with t_pub:
+        _main()
+        if S.result is not None and S.cleaned is not None and S.published:
+            _emails()
+    with t_cal:
+        if S.result is not None and S.cleaned is not None:
+            _calendars()
+        else:
+            st.caption("Build the schedule first; only published versions go to Google Calendar.")

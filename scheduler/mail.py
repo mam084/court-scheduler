@@ -83,7 +83,8 @@ def _missing_parts(team: str, missing: list[dict]) -> tuple[list[str], str]:
     lines, items = ["  MISSING PRACTICES"], []
     for o in sorted(mine, key=lambda o: o["week_of"]):
         n = o["short"]
-        head = f"Week of {o['week_of']:%b %-d}: {n} practice{'' if n == 1 else 's'} short ({o['target'] - n} of {o['target']})"
+        head = (f"Week of {o['week_of']:%b %-d}: {n} practice{'' if n == 1 else 's'} short "
+                f"({o['target'] - n} of {o['target']})")
         opts = o.get("options") or []
         lines.append(f"  {head}")
         lis = []

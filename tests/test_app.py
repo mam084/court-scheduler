@@ -98,6 +98,11 @@ def test_link_reopens_schedule_with_its_programs(db):
     assert (a["kind"] == "Local").any()
 
 
+def _views(at) -> list[str]:
+    """The section menu's sections (its labels without their icons)."""
+    return [o.split(" ", 1)[1] if o.startswith(":material/") else o for o in at.radio(key="nav").options]
+
+
 def test_every_section_renders_and_publish_flow(db):
     from streamlit.testing.v1 import AppTest
     pid = _save(db, "Sections", 5)
@@ -105,7 +110,7 @@ def test_every_section_renders_and_publish_flow(db):
     at.query_params["project"] = pid
     at.run()
     assert not at.exception
-    views = at.radio(key="nav").options
+    views = _views(at)
     for v in views:
         at.radio(key="nav").set_value(v).run()
         assert not at.exception, (v, at.exception)
@@ -170,6 +175,7 @@ def test_suggest_a_preference_adds_wish_and_not_preferred(db):
     at.query_params["project"] = pid
     at.run()
     at.radio(key="nav").set_value("Edit practices").run()
+    at.radio(key="ed_mode").set_value("Suggest a preference").run()
     team = at.selectbox(key="ed_team").value
     n_wish, n_avail = len(at.session_state["inp"].wishlist), len(at.session_state["inp"].availability)
     pk = f"pref_{team}"
@@ -415,7 +421,7 @@ def test_first_sign_in_seeds_admins_and_coach_sees_limited_app(db, monkeypatch):
     head, team = _head_of_first_team(db, pid)
     at, _ = _as(db, monkeypatch, "newcoach@sdvbc.org", pid=pid)
     assert db.get_user("matthew@sdvbc.org")["app_admin"] and db.get_user("cliff@sdvbc.org")["sched_admin"]
-    views = at.radio(key="nav").options
+    views = _views(at)
     assert "Programs" not in views and "Inputs" not in views and "Access" not in views
     assert "Review" not in views                                     # admins only
     assert not any(b.key == "as_go" for b in at.button)
@@ -462,23 +468,23 @@ def test_coach_cannot_set_preferences(db, monkeypatch):
 
 def test_app_admin_can_view_as_and_manage_access(db, monkeypatch):
     at, pid = _as(db, monkeypatch, "matthew@sdvbc.org", seed=23)
-    views = at.radio(key="nav").options
+    views = _views(at)
     assert "Access" in views and "Programs" not in views          # app admin only, not scheduling admin
     at.radio(key="nav").set_value("Access").run()
     assert not at.exception
     at.selectbox(key="view_as").set_value("Scheduling admin").run()
-    views = at.radio(key="nav").options
+    views = _views(at)
     assert "Programs" in views and "Access" not in views   # View as shows exactly what that role sees
     assert any(b.key == "as_go" for b in at.button)
     at.selectbox(key="view_as").set_value("Myself").run()
-    assert "Access" in at.radio(key="nav").options
+    assert "Access" in _views(at)
 
 
 def test_scheduling_admin_has_everything_but_access(db, monkeypatch):
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", seed=24)
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", seed=24)
-    views = at.radio(key="nav").options
+    views = _views(at)
     assert "Programs" in views and "Publish" in views and "Access" not in views
 
 
@@ -523,7 +529,7 @@ def test_coach_cannot_add_no_dates_and_sees_only_their_things(db, monkeypatch):
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    assert "Access" not in at.radio(key="nav").options
+    assert "Access" not in _views(at)
     at.radio(key="nav").set_value("Court view").run()
     keys = {t.key for t in at.toggle}
     assert "hl_mine" in keys and "show_moved" not in keys
@@ -1435,7 +1441,8 @@ def test_imported_week_already_scheduled_drops_the_rest(db):
     r = at.session_state["result"]
     assert r.ok and (r.start, r.end) == (date(2026, 11, 1), date(2026, 11, 30))
     got = wk(r.assignments)
-    assert sorted(zip(got["name"], got["date"], got["court"])) == [(t0, date(2026, 11, 16), 3), (t0, date(2026, 11, 18), 3)]
+    assert sorted(zip(got["name"], got["date"], got["court"])) == [(t0, date(2026, 11, 16), 3),
+                                                                   (t0, date(2026, 11, 18), 3)]
     others = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["date"] >= date(2026, 11, 22))]
     assert len(others)  # the other weeks are still scheduled
 

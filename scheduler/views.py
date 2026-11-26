@@ -14,7 +14,6 @@ from datetime import date, timedelta
 import pandas as pd
 
 from .config import (
-    is_custom_slot,
     ALL_COURTS,
     COURTS,
     PRACTICE_COURT,
@@ -26,6 +25,7 @@ from .config import (
     WEEKDAYS,
     court_name,
     court_short,
+    is_custom_slot,
     slots_overlap,
     week_start,
 )
@@ -229,7 +229,8 @@ def _chip(r, stripes, highlight=None, compact=False, local_coaches=False) -> str
         tags += '<span class="cs-tag cs-xtra">Extra</span>'
     b2b = r.get("b2b") == True  # noqa: E712
     if b2b and not is_local:
-        tags += '<span class="cs-tag cs-b2b" title="This team also practices the day before or after">2 days in a row</span>'
+        tags += ('<span class="cs-tag cs-b2b" title="This team also practices the day before or after">'
+                 '2 days in a row</span>')
         title += " · 2 days in a row"
     if compact:
         if is_local:
@@ -327,10 +328,11 @@ def _tourn_chip(tn, compact=False) -> str:
     if tn.kind == "travel" and not compact:
         extra = f"<span style='font-weight:400'> · {html.escape(', '.join(tn.teams))}</span>"
     if tn.kind == "local":
-        extra = f"<span style='font-weight:400'> · until {tn.until_label}" + ("" if compact else f", Ct {courts_label(tn.courts)}") \
-                + "</span>"
+        extra = (f"<span style='font-weight:400'> · until {tn.until_label}"
+                 + ("" if compact else f", Ct {courts_label(tn.courts)}") + "</span>")
     span = f"{tn.start:%a %-m/%-d}" + ("" if not tn.multi_day else f"–{tn.end:%a %-m/%-d}")
-    kind = (f"local until {tn.until_label}, " + ", ".join(court_name(c) for c in tn.courts)) if tn.kind == "local" else "travel"
+    kind = (f"local until {tn.until_label}, " + ", ".join(court_name(c) for c in tn.courts)) \
+        if tn.kind == "local" else "travel"
     title = f"{tn.name} ({kind}) {span}"
     return (f'<div class="cs-chip {cls}"{_tourn_style(tn)} title="{html.escape(title)}">'
             f'{html.escape(tn.label())}{extra}</div>')

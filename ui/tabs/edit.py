@@ -363,9 +363,11 @@ def render():
                 st.caption("No practices in this schedule.")
 
         with c_right:
-            mode = st.radio("What do you want to do?", ["Suggest a preference", "Move a practice", "Remove a practice",
-                                                        "Add a practice", "Change a practice's hours",
-                                                        "Makeup practice", "Set usual days", "Practices per week"]
+            # One-off changes to a single practice first, then the team's standing ones.
+            mode = st.radio("What do you want to do?", ["Move a practice", "Add a practice", "Remove a practice",
+                                                        "Makeup practice", "Change a practice's hours",
+                                                        "Suggest a preference", "Set usual days",
+                                                        "Practices per week"]
                             if CAN else ["Ask to move a practice", "Ask for an extra practice",
                                          "Ask to cancel a practice"],
                             key="ed_mode",
