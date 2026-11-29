@@ -296,9 +296,10 @@ def courts_label(courts) -> str:
     return ", ".join(parts)
 
 
-def _private_chip(p, highlight=None) -> str:
+def _private_chip(p, highlight=None, compact=False) -> str:
     """A private on the court grid. A `requested` one (a coach's request, drawn for the admin
-    reviewing it) stands out; with a highlight on, other coaches' privates fade like practices do."""
+    reviewing it) stands out; with a highlight on, other coaches' privates fade like practices do.
+    `compact`: one line for the month calendar (time, coach, court)."""
     who = html.escape(str(p["coach"]))
     what = html.escape(p.get("what") or "")
     title = f"Private {p['time']}–{p['end_label']} · {p['coach']}" + (f" · {p['what']}" if p.get("what") else "")
@@ -308,6 +309,10 @@ def _private_chip(p, highlight=None) -> str:
     elif highlight and not (p["coach"] in highlight or (p.get("team") or "") in highlight):
         cls += " cs-dim"
     label = "Requested private" if p.get("requested") else "Private"
+    if compact:
+        return (f'<div class="{cls}" title="{html.escape(title)}">'
+                f'<span class="cs-time">{html.escape(p["time"])}</span>'
+                f' {label} · {who} · Ct {court_short(p["court"])}</div>')
     return (f'<div class="{cls}" title="{html.escape(title)}">'
             f'<span class="cs-time">{html.escape(p["time"])}</span>'
             f' {label} · {who}' + (f'<br><span>{what}</span>' if what else "") + "</div>")
@@ -603,9 +608,11 @@ def month_calendar_html(
     weekend_dates: list[date] | None = None,
     tournaments: list | None = None,
     local_coaches: bool = False,
+    privates: list | None = None,
 ) -> str:
     """Sun–Sat calendar; each day lists its practices (time, team, court).
-    Weekend days that aren't open are greyed out."""
+    Weekend days that aren't open are greyed out.
+    `privates`: rows from privates.display_rows to show alongside (already filtered to who's shown)."""
     closures = closures or {}
     weekend_dates = set(weekend_dates or [])
     stripes = club_stripes(assignments["club"]) if "club" in assignments else {}
@@ -626,6 +633,23 @@ def month_calendar_html(
         df = df.assign(o=df["slot"].map(SLOT_KEYS.index)).sort_values(["date", "o", "court"], kind="stable")
         for r in df.to_dict("records"):
             by_date.setdefault(r["date"], []).append(r)
+    # Privates, by day in time order, slotted in among the practices by start time (Nov 29, 2026).
+    priv_by_date: dict = {}
+    for p in sorted(privates or [], key=lambda p: (p["date"], p["start"], p["court"])):
+        priv_by_date.setdefault(p["date"], []).append(p)
+
+    def _start_min(r) -> int:
+        try:
+            return _minutes(r["slot"])
+        except (KeyError, TypeError):
+            return 0
+
+    def day_chips(day, privs, band=None) -> str:
+        items = [(_start_min(r), 0, _chip(r, stripes, None, compact=True, local_coaches=local_coaches))
+                 for r in day if band is None or _band(_minutes(r["slot"])) == band]
+        items += [(p["start"], 1, _private_chip(p, compact=True))
+                  for p in privs if band is None or _band(p["start"]) == band]
+        return "".join(c for _, _, c in sorted(items, key=lambda t: (t[0], t[1])))
 
     show_days = list(WEEK_ORDER)
     n_rows = 1 + len(BAND_STARTS)  # the date row, then one row per weekday time band
@@ -653,22 +677,22 @@ def month_calendar_html(
                                f'{html.escape(closures[d])}</td>')
                 continue
             has_tourn = any(tn.covers(d) for tn in (tournaments or []))
-            if d.weekday() >= 5 and d not in weekend_dates and d not in by_date and not has_tourn:
+            if (d.weekday() >= 5 and d not in weekend_dates and d not in by_date and not has_tourn
+                    and d not in priv_by_date):
                 rows[0].append(f'<td class="cs-out"{span}><div class="cs-datenum" style="opacity:.5">'
                                f'{d:%-d}</div></td>')
                 continue
             tchips = "".join(_tourn_chip(tn, compact=True) for tn in (tournaments or []) if tn.covers(d)
                              and (not highlight or tn.kind == "local" or set(tn.teams) & set(highlight)))
-            day = by_date.get(d, [])
+            day, privs = by_date.get(d, []), priv_by_date.get(d, [])
             if d.weekday() >= 5 or d in weekend_dates:  # 2-hour blocks: one box, in time order
-                chips = "".join(_chip(r, stripes, None, compact=True, local_coaches=local_coaches) for r in day)
+                chips = day_chips(day, privs)
                 rows[0].append(f'<td class="cs-wkend"{span}><div class="cs-datenum">{_daynum(d, start)}</div>'
                                f'{tchips}{chips}</td>')
                 continue
             rows[0].append(f'<td class="cs-dayhead"><div class="cs-datenum">{_daynum(d, start)}</div>{tchips}</td>')
             for band in range(len(BAND_STARTS)):
-                chips = "".join(_chip(r, stripes, None, compact=True, local_coaches=local_coaches) for r in day
-                                if _band(_minutes(r["slot"])) == band)
+                chips = day_chips(day, privs, band)
                 rows[band + 1].append(f'<td class="cs-calband cs-b{band}">{chips}</td>')
         if not any(rows[1][1:]):  # no weekday times this week (a break in 2-hour blocks, closed or out)
             rows = [["<td class=\"cs-bandlbl cs-datelbl\"></td>"] + [c.replace(f' rowspan="{n_rows}"', "")

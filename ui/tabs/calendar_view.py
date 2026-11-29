@@ -32,12 +32,18 @@ def render():
     show_locals = c2.toggle("Include locals programs", value=True)
     cal_lc = c2.toggle("Show program coaches", key="cal_lc", disabled=not show_locals,
                        help="List the coaches working each locals program.") and show_locals
+    show_priv = c2.toggle("Show privates", value=True, key="cal_priv",
+                          help="Private lessons booked in the Privates tab.")
     if is_app_admin() and c2.toggle("Highlight practices not at preferred days/times", key="cal_offpref",
                                     help="Only you (app admin) see this. Rings every practice on a no-date or "
                                          "'rather not', or off the team's wishlist; hover one to see why."):
         a = off_preference(a)
+    privs = [p for p in (S.privs or []) if first <= p["date"] <= last] if show_priv else []
+    if hl:
+        privs = [p for p in privs if p["coach"] in hl or (p.get("team") or "") in hl]
     st.markdown(month_calendar_html(a, first, last, closures,
-                                    hl or None, show_locals, result.weekend_dates, result.tournaments, cal_lc),
+                                    hl or None, show_locals, result.weekend_dates, result.tournaments, cal_lc,
+                                    privates=privs),
                 unsafe_allow_html=True)
 
     with st.expander("Download or print", expanded=False):

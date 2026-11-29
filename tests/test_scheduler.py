@@ -2888,3 +2888,18 @@ def test_program_own_hours_on_a_court_leaves_others_open():
     pr = r.assignments[r.assignments["kind"] == "Practice"]
     mon = pr[pr["day"] == "Mon"]
     assert not mon.empty and not set(mon["court"]) & {3, 4}
+
+
+def test_calendar_shows_privates():
+    """Privates show on the month calendar too, by time among the practices (Nov 29, 2026)."""
+    from scheduler.views import month_calendar_html
+    teams = [{"team": "16-Bea", "age": 16}, {"team": "17-Cy", "age": 17}]
+    r = solve(_inp(teams), *NOV, time_limit_s=10)
+    pv = [{"coach": "Bea", "date": date(2026, 11, 10), "day": "Tue", "start": 16 * 60, "end": 17 * 60,
+           "time": "4:00", "end_label": "5:00", "court": 8, "team": "", "what": "Player private"},
+          {"coach": "Al", "date": date(2026, 11, 14), "day": "Sat", "start": 13 * 60, "end": 14 * 60,
+           "time": "1:00", "end_label": "2:00", "court": 3, "team": "", "what": ""}]
+    cal = month_calendar_html(r.assignments, *NOV, weekend_dates=r.weekend_dates, privates=pv)
+    assert "4:00</span> Private · Bea · Ct P" in cal
+    assert "Private · Al · Ct 3" in cal    # a Saturday that's otherwise empty still shows it
+    assert "Private ·" not in month_calendar_html(r.assignments, *NOV, weekend_dates=r.weekend_dates)
