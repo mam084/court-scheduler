@@ -132,11 +132,17 @@ def render():
             st.rerun()
         st.caption(f"{plural(len(privs), 'private')} booked · {pv.type_counts(privs)}")
         _change(privs, coach_opts)
-    st.download_button("Download every coach's privates (Excel)",
-                       lambda: pv.to_excel(privs, coach_opts, pv.conflicts(privs, a_now, closures)),
-                       f"privates_{start:%Y%m%d}.xlsx",
-                       help="A Coaches sheet with every coach and their player / team / coach's reps counts, "
-                            "one list of all privates, and a sheet per coach.")
+    # Download: any dates (Nov 29, 2026). Defaults to every booked private's dates.
+    with st.expander("Download privates", expanded=False):
+        ds = [p["date"] for p in privs]
+        d0, d1 = dates.download_range("pv", (min(ds), max(ds)) if ds else (start, start))
+        dl = [p for p in privs if d0 <= p["date"] <= d1]
+        st.caption(f"{plural(len(dl), 'private')} from {d0:%b %-d, %Y} to {d1:%b %-d, %Y}.")
+        st.download_button("Download every coach's privates (Excel)",
+                           lambda: pv.to_excel(dl, coach_opts, pv.conflicts(privs, a_now, closures)),
+                           f"privates_{d0:%Y%m%d}-{d1:%Y%m%d}.xlsx", width="stretch",
+                           help="A Coaches sheet with every coach and their player / team / coach's reps counts, "
+                                "one list of the privates on these dates, and a sheet per coach.")
 
 
 # ---- Changing or cancelling a booked private (Nov 20, 2026) ---------------------------------------
