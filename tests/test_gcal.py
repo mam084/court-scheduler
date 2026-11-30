@@ -402,7 +402,7 @@ def test_merged_tournament_keeps_each_programs_own_days():
 
 
 def test_boys_and_one_team_tournament_titles():
-    """Nov 30, 2026: boys tournaments say Boys; a travel tournament with one team going names it."""
+    """Nov 30, 2026: a travel tournament with one team going names it (Boys is only on the paper print)."""
     from scheduler.data import Tournament
     _inp, r, data, links = _club()
     boys = [t.name for t in data.teams if gcal.team_is_boys(t.club, t.name)]
@@ -412,6 +412,6 @@ def test_boys_and_one_team_tournament_titles():
            Tournament("Seaside", "local", date(2026, 11, 7), date(2026, 11, 7), [], [1, 2], [], side="Boys")]
     evs, _ = gcal.desired_events(None, None, tns, data.teams, links, S, E)
     titles = {e.summary for e in evs}
-    assert gcal.cap(f"{boys[0]} · Vegas Classic (Boys Travel Tournament)") in titles
+    assert gcal.cap(f"{boys[0]} · Vegas Classic (Travel Tournament)") in titles
     assert "Winter Fest (Travel Tournament)" in titles
-    assert "Seaside (Boys Local Tournament, Until 7 PM)" in titles
+    assert "Seaside (Local Tournament, Until 7 PM)" in titles

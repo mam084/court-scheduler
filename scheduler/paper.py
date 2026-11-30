@@ -25,6 +25,7 @@ from .config import (
     WEEKDAY_KEYS,
     WEEKEND_KEYS,
     is_custom_slot,
+    team_is_boys,
     week_start,
 )
 from .closures import holiday_name
@@ -249,13 +250,26 @@ def tournament_marks(tourns, locals_=None) -> dict[int, str]:
     return out
 
 
+def boys_label(tn) -> str:
+    """A tournament's printed label, saying Boys on a boys one (Nov 30, 2026, paper only):
+    "B14L Boys Local Tourney"; a travel one all of whose teams are boys teams, "Vegas (boys travel)"."""
+    if tn.kind == "local":
+        lab = tn.label()
+        if (getattr(tn, "side", "") or "") != "Boys" or "boy" in lab.lower():
+            return lab
+        return lab.replace(" Local Tourney", " Boys Local Tourney") if lab.endswith(" Local Tourney") \
+            else f"Boys {lab}"
+    boys = bool(tn.teams) and all(team_is_boys(tn.club, n) for n in tn.teams)
+    return f"{tn.name} ({'boys ' if boys and 'boy' not in tn.name.lower() else ''}travel)"
+
+
 def _tourn_names(here: list, tmarks: dict) -> list[str]:
     """Local tournaments' labels ("B14L Local Tourney") with their marks; the same label twice once."""
     names: dict[str, list] = {}
     shown: dict[str, str] = {}
     for tn in here:
         k = _name_key(tn.label())
-        shown.setdefault(k, tn.label())
+        shown.setdefault(k, boys_label(tn))
         m = tmarks.get(id(tn), "")
         if m and m not in names.setdefault(k, []):
             names[k].append(m)
@@ -408,8 +422,8 @@ def no_program_days(locals_, short: str = "JS") -> set[date]:
 
 def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str,
           only: dict | None = None, no_js: set | frozenset = frozenset()) -> str:
-    """The day's name and date, with closures, holidays, "No JS" and tournaments under it. Local
-    tournaments that day share one line; each travel tournament gets its own."""
+    """The day's name and date, with closures, holidays and day notes, "No JS" and travel tournaments
+    under it. Local tournaments are only on their courts (Nov 30, 2026: not in the header)."""
     notes, only = [], only or {}
     if start <= d <= end:
         if d in closures:
@@ -419,11 +433,7 @@ def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str
             notes.append(f"<i>{html.escape(hol)}</i>")
         if d in no_js and d not in closures:
             notes.append("No JS")
-        here = [tn for tn in tourns if tn.covers(d)]
-        local = _tourn_names([tn for tn in here if tn.kind == "local"], only)
-        if local:
-            notes.append(" / ".join(local))
-        notes += [html.escape(f"{tn.name} (travel)") for tn in here if tn.kind != "local"]
+        notes += [html.escape(boys_label(tn)) for tn in tourns if tn.covers(d) and tn.kind != "local"]
     note = "".join(f'<span class="note">{n}</span>' for n in notes)
     return f'<th class="dh">{wd} <span class="num">{d.day}</span>{note}</th>'
 

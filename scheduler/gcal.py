@@ -297,11 +297,8 @@ def desired_events(practices: pd.DataFrame, local_rows: pd.DataFrame, tournament
         s, e = tn.start, tn.end + timedelta(days=1)   # all-day end is exclusive
         key = f"tournament|{tn.start}|{tn.name}"
         if tn.kind == "travel":
-            # Boys tournaments say so, and one with a single team going names it (Nov 30, 2026):
-            # "14 Black · Vegas Classic (Boys Travel Tournament)".
-            boys = bool(tn.teams) and all(team_is_boys(club_of.get(n, ""), n) for n in tn.teams)
-            kind_ = ("Boys " if boys and "boy" not in tn.name.lower() else "") + "Travel Tournament"
-            title = (f"{tn.teams[0]} · " if len(tn.teams) == 1 else "") + f"{tn.name} ({kind_})"
+            # One with a single team going names it (Nov 30, 2026): "14 Black · Vegas Classic (Travel Tournament)".
+            title = (f"{tn.teams[0]} · " if len(tn.teams) == 1 else "") + f"{tn.name} (Travel Tournament)"
             desc = "Teams: " + ", ".join(tn.teams) + "\nNo practice for these teams on tournament days."
             for team in tn.teams:
                 put("Team", team, key, title, desc, s, e, True)
@@ -316,8 +313,7 @@ def desired_events(practices: pd.DataFrame, local_rows: pd.DataFrame, tournament
             # sent with a girls program landed on the Seaside calendar too)
             sides = {programs_side.get(p_) or getattr(tn, "side", "") or "" for p_ in progs} \
                 or {getattr(tn, "side", "") or ""}
-            boys = sides == {"Boys"} and "boy" not in tn.name.lower()  # says Boys (Nov 30, 2026)
-            title = f"{tn.name} ({'Boys ' if boys else ''}Local Tournament, Until {tn.until_label})"
+            title = f"{tn.name} (Local Tournament, Until {tn.until_label})"
             boys_ = set()
             for side in sides:
                 boys_ |= {side == "Boys"} if side in ("Girls", "Boys") else {False, True}

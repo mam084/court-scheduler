@@ -110,6 +110,7 @@ def render():
             st.rerun()
 
     _closed_days()
+    _day_notes()
 
 
 def _closed_days():
@@ -150,4 +151,43 @@ def _closed_days():
             # add practices on the reopened day by hand.
             st.session_state.flash = (f"Reopened {plural(len(drop_c), 'day')}. "
                                       + dates.rebuild_for([(before, inp.closures, ("date",))], skip_published=True))
+            st.rerun()
+
+
+def _day_notes():
+    """Notes written on days, like "PUSD no school" or "PUSD spring break" for a week (Nov 30, 2026).
+    They show on the court view, calendar and printouts, and change nothing in the schedule."""
+    inp, start = S.inp, S.start
+    st.subheader("Day notes")
+    st.caption("A note written on a day or a run of days (e.g. **PUSD no school**, or **PUSD spring break** for "
+               "the week). It shows on the court view, calendar and printouts; the schedule doesn't change.")
+    with st.container(border=True):
+        c1, c2, c3, c4 = st.columns([1, 1, 2, 1], vertical_alignment="bottom")
+        n_from = c1.date_input("From", value=start, format="MM/DD/YYYY", key="dn_from")
+        n_to = c2.date_input("To", value=n_from, format="MM/DD/YYYY", key=f"dn_to_{n_from}",
+                             help="The same as From for a single day.")
+        n_txt = c3.text_input("Note", key="dn_txt", placeholder="e.g. PUSD no school")
+        if c4.button("Add note", type="primary", width="stretch", key="dn_go", disabled=not n_txt.strip()):
+            if n_to < n_from:
+                st.error("The end date is before the start date.")
+            else:
+                when = f"{n_from:%m/%d/%Y}" + ("" if n_to == n_from else f"-{n_to:%m/%d/%Y}")
+                row = pd.DataFrame([{"date": when, "note": n_txt.strip()}], columns=COLUMNS["DayNotes"])
+                base = getattr(inp, "day_notes", None)
+                base = base if isinstance(base, pd.DataFrame) else pd.DataFrame(columns=COLUMNS["DayNotes"])
+                inp.day_notes = pd.concat([base, row], ignore_index=True).astype(object)
+                st.session_state.flash = f"Added “{n_txt.strip()}” on {when}."
+                st.rerun()
+    dn = getattr(inp, "day_notes", None)
+    dn = dn.dropna(how="all") if isinstance(dn, pd.DataFrame) else pd.DataFrame()
+    if not dn.empty:
+        view_ = dn.fillna("").astype(str)
+        labs = [f"{r['date']} · {r['note']}" for _, r in view_.iterrows()]
+        labs = [lab if labs.count(lab) == 1 else f"{lab} (#{i + 1})" for i, lab in enumerate(labs)]
+        st.dataframe(view_[["date", "note"]].rename(columns=str.title), hide_index=True, width="stretch")
+        c1, c2 = st.columns([3, 1])
+        drop_n = c1.multiselect("Remove", labs, placeholder="Choose notes to remove", key="dn_drop")
+        if c2.button("Remove", disabled=not drop_n, width="stretch", key="dn_rm"):
+            inp.day_notes = dn.iloc[[i for i, lab in enumerate(labs) if lab not in drop_n]].reset_index(drop=True)
+            st.session_state.flash = f"Removed {plural(len(drop_n), 'note')}."
             st.rerun()

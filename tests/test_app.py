@@ -1987,3 +1987,16 @@ def test_new_tournament_form_starts_fresh_after_adding_one(db):
     # the form for the next one is blank again: no program carried over
     assert at.selectbox(key=key("t_prog")).value == "(none)"
     assert at.text_input(key=next(w.key for w in at.text_input if w.key.startswith("t_name"))).value == ""
+
+
+def test_day_notes_added_on_open_days(db):
+    """Nov 30, 2026: a day note added on the Open days tab shows on the calendar."""
+    at, _ = _open(db, "Notes", 12)
+    at.radio(key="nav").set_value("Open days").run()
+    at.date_input(key="dn_from").set_value(date(2026, 11, 16)).run()
+    at.text_input(key="dn_txt").set_value("PUSD no school").run()
+    at.button(key="dn_go").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["inp"].day_notes.iloc[-1]["note"] == "PUSD no school"
+    at.radio(key="nav").set_value("Calendar").run()
+    assert any("PUSD no school" in m.value for m in at.markdown)

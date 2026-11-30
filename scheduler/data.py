@@ -108,11 +108,15 @@ COLUMNS = {
     # Coverage flags marked as sorted out (a coach double-booked at
     # tournaments or programs): the flag's id, how it was covered, by whom.
     "Resolved": ["flag", "note", "who", "at"],
+    # Notes written on days (Nov 30, 2026), like "PUSD no school" or "PUSD spring break" for a week:
+    # shown on the court view, calendar and printouts; they don't change the schedule.
+    "DayNotes": ["date", "note"],
 }
 ATTRS = {"Teams": "teams", "Availability": "availability", "Wishlist": "wishlist",
          "Locals": "locals", "Weekends": "weekends", "Closures": "closures", "Tournaments": "tournaments",
          "Coaches": "coaches", "Overrides": "overrides", "Privates": "privates",
-         "Calendars": "calendars", "Resolved": "resolved", "Hours": "hours"}
+         "Calendars": "calendars", "Resolved": "resolved", "Hours": "hours",
+         "DayNotes": "day_notes"}
 
 
 def empty(sheet: str) -> pd.DataFrame:
@@ -153,6 +157,7 @@ class ScheduleInput:
     calendars: pd.DataFrame = field(default_factory=lambda: empty("Calendars"))
     resolved: pd.DataFrame = field(default_factory=lambda: empty("Resolved"))
     hours: pd.DataFrame = field(default_factory=lambda: empty("Hours"))
+    day_notes: pd.DataFrame = field(default_factory=lambda: empty("DayNotes"))
     # Weekends not on the Open days list are open (the club's rule). False: only listed ones are
     # (kept for tests written around a closed-unless-listed weekend).
     weekends_open: bool = True
@@ -231,8 +236,8 @@ class ScheduleInput:
 # Tables that belong to the club rather than to one spreadsheet: importing a
 # spreadsheet keeps them, and a new schedule starts with them.
 KEPT_TABLES = {"Locals": "locals", "Tournaments": "tournaments", "Privates": "privates", "Calendars": "calendars",
-               "Resolved": "resolved", "Hours": "hours"}
-_KEPT_LABEL = {"Locals": "programs", "Tournaments": "tournaments", "Privates": "privates",
+               "Resolved": "resolved", "Hours": "hours", "DayNotes": "day_notes"}
+_KEPT_LABEL = {"DayNotes": "day notes", "Locals": "programs", "Tournaments": "tournaments", "Privates": "privates",
                "Calendars": "calendar links", "Resolved": "resolved flags", "Hours": "practice hours"}
 
 
@@ -843,6 +848,23 @@ def parse_session_changes(value, year: int) -> list[SessionChange]:
 def format_session_changes(changes) -> str:
     """The Locals 'changes' text for [SessionChange], by date."""
     return "; ".join(c.text() for c in sorted(changes, key=lambda c: c.day))
+
+
+def day_notes_map(df: pd.DataFrame | None, year: int) -> dict[date, list[str]]:
+    """The DayNotes table -> {day: [notes]}; a range ("03/29/2027-04/02/2027") puts its note on every day
+    in it. Rows that can't be read are left out."""
+    out: dict[date, list[str]] = {}
+    for r in (df.to_dict("records") if df is not None and len(df) else []):
+        if blank(r.get("date")) or blank(r.get("note")):
+            continue
+        try:
+            ranges = parse_date_ranges(r["date"], year)
+        except ValueError:
+            continue
+        for a, b in ranges:
+            for k in range((b - a).days + 1):
+                out.setdefault(a + timedelta(days=k), []).append(str(r["note"]).strip())
+    return out
 
 
 def format_sessions(sessions) -> str:

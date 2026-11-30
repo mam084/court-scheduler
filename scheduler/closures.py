@@ -75,6 +75,16 @@ def all_holidays(year: int) -> dict[date, str]:
     return out
 
 
+# Notes written on days (the DayNotes table, Nov 30, 2026), set each page run like the programs'
+# shorthand: {day: [notes]}.
+DAY_NOTES: dict[date, list[str]] = {}
+
+
+def set_day_notes(notes: dict) -> None:
+    DAY_NOTES.clear()
+    DAY_NOTES.update(notes or {})
+
+
 def holiday_name(d: date) -> str:
-    """The holiday on day d ('Veterans Day'), or ''."""
-    return all_holidays(d.year).get(d, "")
+    """What's written on day d: its holiday and any day notes ('Veterans Day · PUSD no school'), or ''."""
+    return " · ".join([x for x in [all_holidays(d.year).get(d, "")] + DAY_NOTES.get(d, []) if x])

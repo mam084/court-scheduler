@@ -1511,9 +1511,8 @@ def test_weekend_with_local_tournament_isnt_greyed_out_and_shows_under_the_day()
     h = court_grid_html(a[a["date"].map(week_start) == ws], week_dates(ws, *NOV), {}, None, None, r.tournaments,
                         r.weekend_dates)
     assert h.count("not open for practices") == 1   # Sunday the 1st only; Saturday the 7th shows its tournaments
-    head, body = h.split("</thead>")
-    # Nov 30, 2026: on their courts, not under the day's name
-    assert "Girls Local A" not in head and "Girls Local A" in body and "Girls Local B" in body
+    head = h.split("</thead>")[0]
+    assert "Girls Local A" in head and "Girls Local B" in head
 
 
 def test_coach_on_two_programs_at_once_is_flagged():
@@ -1908,8 +1907,9 @@ def test_paper_tournaments_on_first_page_and_locals_share_a_line():
     h = paper_weeks_html(pd.DataFrame(columns=["date", "court", "slot", "kind", "name"]), s, e, {}, t)
     first, second = h.split('class="cs-week"')[1:3]
     only = '<span class="last">1</span><span class="last">ONLY</span>'   # each is its program's only one
-    assert f'<span class="note">Boys Local{only} / Girls Local{only}</span>' in first
-    assert "Far Away Cup (travel)" in first
+    # Nov 30, 2026: local tournaments are only on their courts, not in the day's header
+    assert 'class="note">Boys Local' not in first and f"<b>Boys Local{only}</b>" in first
+    assert "Far Away Cup (boys travel)" in first                         # 15 Black is a boys team
     assert 'class="note"' not in second and "Girls Local" in second      # still on the court it uses
 
 
@@ -2807,8 +2807,8 @@ def test_court_view_shows_same_named_local_tournaments_as_one():
     b = Tournament("Winter Classic", "local", d, d, [], [5, 6], ["Bo"], program="Boys 14s", side="Boys")
     out = court_grid_html(pd.DataFrame(columns=["day", "slot", "court", "name", "kind"]), {"Sat": d}, {},
                           tournaments=[a, b])
-    # Nov 30, 2026: local tournaments aren't under the day's name, only on their courts: one block a court
-    assert out.count("cs-chip cs-tourn") == 0
+    assert out.count("cs-chip cs-tourn") == 1             # one tournament under the day's name...
+    assert "Ct 1-2, 5-6" in out or "Ct 1, 2, 5, 6" in out  # ...on both programs' courts
     assert out.count('class="cs-tblock') == 4
 
 

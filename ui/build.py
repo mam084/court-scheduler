@@ -61,7 +61,8 @@ def run():
 
     inp: ScheduleInput = st.session_state.inp
     for _sheet, _attr in (("Tournaments", "tournaments"), ("Coaches", "coaches"), ("Overrides", "overrides"),
-                          ("Privates", "privates"), ("Calendars", "calendars"), ("Resolved", "resolved")):
+                          ("Privates", "privates"), ("Calendars", "calendars"), ("Resolved", "resolved"),
+                          ("DayNotes", "day_notes")):
         if not isinstance(getattr(inp, _attr, None), pd.DataFrame):  # schedules saved before these sheets existed
             setattr(inp, _attr, empty(_sheet))
     for _sheet, _attr in (("Locals", "locals"), ("Teams", "teams"), ("Tournaments", "tournaments"),

@@ -113,6 +113,10 @@ def render():
     except ValueError as e:
         st.error(str(e))
         cleaned, closures = None, {}
+    # Day notes ("PUSD no school"), written on their days everywhere (Nov 30, 2026)
+    from scheduler.closures import set_day_notes
+    from scheduler.data import day_notes_map
+    set_day_notes(day_notes_map(getattr(inp, "day_notes", None), start.year))
     privs, priv_problems = pv.rows(inp.privates, start.year)
     # A coach sees only the warnings about their own teams and themselves.
     COACH_VIEW = not CAN

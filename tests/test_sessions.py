@@ -154,3 +154,28 @@ def test_paper_says_no_js_and_holidays():
     assert "No JS" in h and "Veterans Day" in h and "Thanksgiving" in h
     cal = month_calendar_html(r.assignments, S, E, data.closures, weekend_dates=r.weekend_dates)
     assert "Veterans Day" in cal
+
+
+def test_day_notes_and_boys_on_paper():
+    """Nov 30, 2026: day notes show on their days; the paper print says Boys on boys tournaments, and
+    keeps local tournaments out of the day's header (they're on their courts)."""
+    from scheduler.closures import holiday_name, set_day_notes
+    from scheduler.data import Tournament, day_notes_map
+    from scheduler.paper import boys_label, paper_weeks_html
+    df = pd.DataFrame([{"date": "11/16/2026-11/18/2026", "note": "PUSD spring break"},
+                       {"date": "11/11/2026", "note": "PUSD no school"}])
+    m = day_notes_map(df, 2026)
+    assert m[date(2026, 11, 17)] == ["PUSD spring break"] and len(m) == 4
+    set_day_notes(m)
+    try:
+        assert holiday_name(date(2026, 11, 11)) == "Veterans Day · PUSD no school"
+        loc = Tournament("Seaside", "local", date(2026, 11, 7), date(2026, 11, 7), [], [1, 2], [], side="Boys",
+                         program="B14L")
+        trav = Tournament("Vegas", "travel", date(2026, 11, 14), date(2026, 11, 14), ["14 Black"], [], [])
+        assert boys_label(loc).endswith("Boys Local Tourney") and boys_label(trav) == "Vegas (boys travel)"
+        h = paper_weeks_html(None, S, E, {}, [loc, trav])
+        assert "PUSD spring break" in h and "Vegas (boys travel)" in h
+        head = "".join(x.split("</thead>")[0] for x in h.split('<table class="pp">')[1:])
+        assert "Local Tourney" not in head
+    finally:
+        set_day_notes({})

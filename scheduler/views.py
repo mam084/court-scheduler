@@ -433,8 +433,7 @@ def court_grid_html(
         hol = holiday_name(d) if d and d != date.min else ""
         if hol:  # holidays written on their days (Nov 30, 2026)
             sub += f'<div class="cs-hol">{html.escape(hol)}</div>'
-        # Local tournaments show on their courts, not under the day's name (Nov 30, 2026); travel ones do.
-        tn_html = "".join(_tourn_head_chip(tn) for tn in on_day.get(wd, []) if tn.kind != "local")
+        tn_html = "".join(_tourn_head_chip(tn) for tn in on_day.get(wd, []))
         if tn_html:
             sub += f'<div class="cs-thead-t">{tn_html}</div>'
         cls = ' class="cs-wkend"' if block_day(wd) else ""
