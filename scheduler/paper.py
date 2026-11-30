@@ -18,6 +18,7 @@ import pandas as pd
 
 from .config import (
     COURTS,
+    DAYS,
     PRACTICE_COURT,
     SLOT_TIMES,
     WEEK_ORDER,
@@ -26,6 +27,7 @@ from .config import (
     is_custom_slot,
     week_start,
 )
+from .closures import holiday_name
 from .hours import clock, short_label, slot_span
 from .labels import label_of, with_labels
 
@@ -75,10 +77,15 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .ln .w small { font-weight: 400; color: #555; font-size: 12px; }
 .pv .ln .w { font-weight: 500; font-style: italic; font-size: 14px; }
 /* Nov 2026: a local tournament blocks out the times it takes on each of its courts (like the color
-   view), in black and white: a hatched, outlined block in place of those times. */
-.tnb { border: 1.6px solid #1f2329; margin: 2px 0 3px; padding: 3px 4px; box-sizing: border-box;
-       display: flex; flex-direction: column; justify-content: center; text-align: center;
-       background: repeating-linear-gradient(45deg, #fff, #fff 5px, #d9d9d9 5px, #d9d9d9 7px); }
+   view), in black and white: an outlined block in place of those times. Nov 30, 2026: only its name
+   band is hatched; the rest of the block is blank, with room around it, to write in what happens if it
+   ends early. */
+.tnb { border: 1.6px solid #1f2329; margin: 5px 2px 6px; box-sizing: border-box; background: #fff;
+       display: flex; flex-direction: column; text-align: center; }
+.tnb .tnb-in { padding: 3px 4px;
+       background: repeating-linear-gradient(45deg, #fff, #fff 5px, #d9d9d9 5px, #d9d9d9 7px);
+       border-bottom: 1px dashed #1f2329; }
+.tnb .tnb-wr { flex: 1 1 auto; min-height: 16px; }
 .tnb b { display: block; font-size: 14px; line-height: 1.15; overflow-wrap: break-word; background: #fff;
          padding: 0 2px; }
 .tnb small { display: block; font-size: 10.5px; letter-spacing: .3px; text-transform: uppercase; color: #333;
@@ -345,7 +352,7 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
         if gone:
             tn_min = min(_start(x) for x in gone)
             # about as tall as the lines it replaces, so the times after it stay where they'd be
-            h = len(gone) * (24 if weekend else 39) - 5
+            h = len(gone) * (24 if weekend else 39) - 11  # less its margin
             head = (f"Local tournament{'s' if len(tn_here) > 1 else ''} · until "
                     f"{max(tn_here, key=lambda t: t.until).until_label}")
             # its number only on the first of its courts (Nov 18, 2026); the day's header has it too
@@ -353,7 +360,8 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
                       if c == min(tn.courts, key=lambda x: PRINT_ORDER.get(x, 99))}
             names = "".join(f"<b>{n}</b>" for n in _tourn_names(
                 tn_here, {i: m for i, m in only.items() if i in firsts}))
-            items.append((tn_min, f'<div class="tnb" style="min-height:{h}px"><small>{head}</small>{names}</div>'))
+            items.append((tn_min, f'<div class="tnb" style="min-height:{h}px"><div class="tnb-in"><small>{head}'
+                                  f'</small>{names}</div><div class="tnb-wr"></div></div>'))
         slots = [x for x in slots if x not in gone]
     for s in slots:
         what = " / ".join(by_slot.get(s, []))
@@ -378,14 +386,39 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
     return f'<div class="wi">{early}</div><div class="slots">{rest}</div>'
 
 
+def no_program_days(locals_, short: str = "JS") -> set[date]:
+    """Days a program would normally meet (one of its weekdays, between its first and last day) but
+    doesn't: a cancelled session, a holiday, a week between sessions. Nov 30, 2026: the sheet says
+    "No JS" on them. The program goes by its printout shorthand (or its name: "Jump Start")."""
+    key = short.strip().lower()
+    lps = [lp for lp in locals_ or [] if (lp.short or "").strip().lower() == key
+           or (not lp.short and lp.name.strip().lower() == "jump start" and key == "js")]
+    spans = [x for lp in lps for a, b in lp.ranges for x in (a, b)]
+    if not spans:
+        return set()
+    usual = [lp for lp in lps if len(lp.ranges) != 1 or lp.ranges[0][0] != lp.ranges[0][1]]
+    days = {lp.day for lp in usual}
+    out, d = set(), min(spans)
+    while d <= max(spans):
+        if DAYS[d.weekday()] in days and not any(lp.runs_on(d) for lp in lps):
+            out.add(d)
+        d += timedelta(days=1)
+    return out
+
+
 def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str,
-          only: dict | None = None) -> str:
-    """The day's name and date, with closures and tournaments under it. Local tournaments that day
-    share one line; each travel tournament gets its own."""
+          only: dict | None = None, no_js: set | frozenset = frozenset()) -> str:
+    """The day's name and date, with closures, holidays, "No JS" and tournaments under it. Local
+    tournaments that day share one line; each travel tournament gets its own."""
     notes, only = [], only or {}
     if start <= d <= end:
         if d in closures:
             notes.append(html.escape(closures[d] or "Closed"))
+        hol = holiday_name(d)
+        if hol and hol != closures.get(d):  # holidays on their days (Nov 30, 2026)
+            notes.append(f"<i>{html.escape(hol)}</i>")
+        if d in no_js and d not in closures:
+            notes.append("No JS")
         here = [tn for tn in tourns if tn.covers(d)]
         local = _tourn_names([tn for tn in here if tn.kind == "local"], only)
         if local:
@@ -432,6 +465,7 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
     last = last_sessions(locals_)
     only = tournament_marks(tournaments, locals_)
     marks = program_marks(locals_, closures)
+    no_js = no_program_days(locals_)
     block_days = set(block_days or ())
     from .views import FIT_SCRIPT, PRINT_BUTTON
     closures = closures or {}
@@ -468,7 +502,7 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
         for i, (courts, label) in enumerate(HALVES):
             rows = ['<table class="pp"><thead><tr><th class="ct"></th>'
                     # tournaments go on the first page only (the second has room for the courts)
-                    + "".join(_head(d, start, end, closures, tourns if i == 0 else [], wd, only)
+                    + "".join(_head(d, start, end, closures, tourns if i == 0 else [], wd, only, no_js)
                               for d, wd in zip(days, WEEK_ORDER))
                     + "</tr></thead><tbody>"]
             for c in courts:

@@ -93,7 +93,7 @@ COLUMNS = {
     "Availability": ["who", "type", "days", "dates", "times", "note"],
     "Wishlist": ["team", "choice", "days", "times", "note"],
     "Locals": ["program", "side", "days", "time", "courts", "coaches", "on_site", "dates", "skip", "holidays",
-               "short", "sessions", "tag", "meeting"],
+               "short", "sessions", "tag", "meeting", "changes"],
     "Coaches": ["coach", "email", "phone", "note"],
     "Overrides": ["team", "action", "date", "days", "time", "court", "note"],
     "Weekends": ["date", "open", "courts", "group", "required", "note"],
@@ -796,6 +796,53 @@ def parse_sessions(value, year: int) -> list[tuple[str, date, date]]:
             raise ValueError(f"session '{part.strip()}' should be like '9: 11/2/2026-11/30/2026'")
         out.append((num.strip().lstrip("#"), min(a for a, _ in rg), max(b for _, b in rg)))
     return sorted(out, key=lambda x: x[1])
+
+
+@dataclass
+class SessionChange:
+    """One session of a program changed on its own (Nov 30, 2026): moved to another time, courts or day
+    (`was` is the date it normally runs), or an extra one added (`was` None). It stays part of its
+    Locals row, so Jump Start's numbering ('Practice 4 of 5') counts it like any other session."""
+    was: date | None
+    day: date
+    time: str
+    courts: str
+
+    def text(self) -> str:
+        """'12/08/2026 > 12/09/2026 | 7:20 | 1, 2'; 'added 12/10/2026 | 4:30 | P'."""
+        when = (f"added {self.day:%m/%d/%Y}" if self.was is None else
+                f"{self.was:%m/%d/%Y}" + ("" if self.was == self.day else f" > {self.day:%m/%d/%Y}"))
+        return f"{when} | {self.time} | {self.courts or 'TBD'}"
+
+
+def parse_session_changes(value, year: int) -> list[SessionChange]:
+    """A Locals row's 'changes' text -> [SessionChange]. Entries are split by ';', like
+    '12/08/2026 > 12/09/2026 | 7:20 | 1, 2' (moved), '12/08/2026 | 5:30 | 1-3' (same day, new time or
+    courts) or 'added 12/10/2026 | 4:30 | P' (an extra session)."""
+    if blank(value):
+        return []
+    out = []
+    for part in str(value).split(";"):
+        if not part.strip():
+            continue
+        bits = [b.strip() for b in part.split("|")]
+        if len(bits) != 3 or not bits[1]:
+            raise ValueError(f"changed session '{part.strip()}' should be like '12/08/2026 | 7:20 | 1-4'")
+        when = bits[0]
+        if when.lower().startswith("added"):
+            was, day = None, to_date(when[5:].strip(), year)
+        elif ">" in when:
+            a, b = when.split(">", 1)
+            was, day = to_date(a.strip(), year), to_date(b.strip(), year)
+        else:
+            was = day = to_date(when, year)
+        out.append(SessionChange(was, day, bits[1], "" if bits[2].upper() == "TBD" else bits[2]))
+    return out
+
+
+def format_session_changes(changes) -> str:
+    """The Locals 'changes' text for [SessionChange], by date."""
+    return "; ".join(c.text() for c in sorted(changes, key=lambda c: c.day))
 
 
 def format_sessions(sessions) -> str:
@@ -1519,6 +1566,23 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
                                                 sessions, "" if blank(r.get("tag")) else str(r["tag"]).strip(),
                                                 ("" if blank(r.get("meeting")) else str(r["meeting"]).strip().title())
                                                 or "Practice", int(i)))
+            # Sessions changed one at a time (Nov 30, 2026): the row skips the date it normally runs,
+            # and the changed session runs on its day, at its time and courts, as part of the same row.
+            for ch in parse_session_changes(r.get("changes"), year):
+                if ch.was is not None:
+                    skip.add(ch.was)
+                ch_times = parse_times(ch.time, programs=True)
+                if not ch_times:
+                    raise ValueError(f"changed session on {ch.day:%m/%d/%Y} needs a time")
+                ch_courts = parse_courts(ch.courts)
+                for slot in [s_ for s_ in SLOT_KEYS if s_ in ch_times]:
+                    locals_.append(LocalProgram(name, DAYS[ch.day.weekday()], slot, ch_courts, staff, on_site,
+                                                [(ch.day, ch.day)], program_side(r.get("side"), name), set(),
+                                                True,  # a session set for a day runs that day, holiday or not
+                                                "" if blank(r.get("short")) else str(r["short"]).strip(),
+                                                sessions, "" if blank(r.get("tag")) else str(r["tag"]).strip(),
+                                                ("" if blank(r.get("meeting")) else str(r["meeting"]).strip().title())
+                                                or "Practice", int(i)))
             if on_site and not courts:
                 warnings.append(f"Locals '{name}': courts not set yet, so it isn't blocking any courts "
                                 f"(its coaches are still blocked)")
@@ -1686,6 +1750,8 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
                 warnings.append(f"{row}: no teams match club '{club or 'any'}' and ages "
                                 f"'{r.get('ages') or 'any'}', so it doesn't affect anyone")
             courts = parse_courts(r.get("courts")) if not blank(r.get("courts")) else list(COURTS)
+            if kind == "local" and PRACTICE_COURT not in courts:  # it takes the practice court too (Nov 30, 2026)
+                courts.append(PRACTICE_COURT)
             prog = "" if blank(r.get("program")) else str(r["program"]).strip()
             coaches = sorted({c for lp in locals_ if prog and lp.name.lower() == prog.lower() for c in lp.coaches})
             if kind == "local":  # coaches working it besides its program's

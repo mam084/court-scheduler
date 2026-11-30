@@ -1511,8 +1511,9 @@ def test_weekend_with_local_tournament_isnt_greyed_out_and_shows_under_the_day()
     h = court_grid_html(a[a["date"].map(week_start) == ws], week_dates(ws, *NOV), {}, None, None, r.tournaments,
                         r.weekend_dates)
     assert h.count("not open for practices") == 1   # Sunday the 1st only; Saturday the 7th shows its tournaments
-    head = h.split("</thead>")[0]
-    assert "Girls Local A" in head and "Girls Local B" in head
+    head, body = h.split("</thead>")
+    # Nov 30, 2026: on their courts, not under the day's name
+    assert "Girls Local A" not in head and "Girls Local A" in body and "Girls Local B" in body
 
 
 def test_coach_on_two_programs_at_once_is_flagged():
@@ -2432,9 +2433,10 @@ def test_paper_print_local_tournament_blocks_and_last_session():
                          r.weekend_dates, data.locals)
     # Nov 2026: the tournament blocks out its times on each of its courts (1-7), not big on Court 1.
     from scheduler.paper import ONLY_MARK  # it's the only one, so it carries a circled 1 and ONLY
-    # Nov 18: its marks only on its first court (and in the day's header); the other six show the name
-    assert h.count('<div class="tnb"') == 7 and h.count(f"<b>Boys Local Tourney{ONLY_MARK}</b>") == 1
-    assert h.count("<b>Boys Local Tourney</b>") == 6
+    # Nov 18: its marks only on its first court (and in the day's header); the other courts show the name
+    # Nov 30, 2026: and the practice court
+    assert h.count('<div class="tnb"') == 8 and h.count(f"<b>Boys Local Tourney{ONLY_MARK}</b>") == 1
+    assert h.count("<b>Boys Local Tourney</b>") == 7
     assert "tnbig" not in h
     # Nov 18: LAST only where the program first appears that day (its first court), not on every court
     on = r.assignments[(r.assignments["name"] == lp.name) & (r.assignments["date"] == date(2026, 12, 3))]
@@ -2805,8 +2807,9 @@ def test_court_view_shows_same_named_local_tournaments_as_one():
     b = Tournament("Winter Classic", "local", d, d, [], [5, 6], ["Bo"], program="Boys 14s", side="Boys")
     out = court_grid_html(pd.DataFrame(columns=["day", "slot", "court", "name", "kind"]), {"Sat": d}, {},
                           tournaments=[a, b])
-    assert out.count("cs-chip cs-tourn") == 1             # one tournament under the day's name...
-    assert "Ct 1-2, 5-6" in out or "Ct 1, 2, 5, 6" in out  # ...on both programs' courts
+    # Nov 30, 2026: local tournaments aren't under the day's name, only on their courts: one block a court
+    assert out.count("cs-chip cs-tourn") == 0
+    assert out.count('class="cs-tblock') == 4
 
 
 def test_local_tournament_ending_early_frees_later_times():

@@ -37,3 +37,44 @@ def default_closures(start: date, end: date) -> list[tuple[date, str]]:
             if start <= d <= end:
                 out.append((d, name))
     return sorted(out)
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    d = date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
+    return d - timedelta(days=(d.weekday() - weekday) % 7)
+
+
+def _easter(year: int) -> date:
+    """Western Easter Sunday (anonymous Gregorian algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l_ = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l_) // 451
+    month, day = divmod(h + l_ - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def all_holidays(year: int) -> dict[date, str]:
+    """Every holiday worth writing on the calendar (Nov 30, 2026): the big family ones the programs
+    skip, plus the ones the club practices on (MLK Day, Presidents' Day, Memorial Day...). Display only:
+    which days are open or closed doesn't change."""
+    out = {
+        _nth_weekday(year, 1, 0, 3): "MLK Day",
+        _nth_weekday(year, 2, 0, 3): "Presidents' Day",
+        _easter(year): "Easter",
+        _last_weekday(year, 5, 0): "Memorial Day",
+        date(year, 6, 19): "Juneteenth",
+        _nth_weekday(year, 9, 0, 1): "Labor Day",
+        _nth_weekday(year, 10, 0, 2): "Indigenous Peoples' Day",
+        date(year, 11, 11): "Veterans Day",
+    }
+    out.update(major_holidays(year))
+    return out
+
+
+def holiday_name(d: date) -> str:
+    """The holiday on day d ('Veterans Day'), or ''."""
+    return all_holidays(d.year).get(d, "")

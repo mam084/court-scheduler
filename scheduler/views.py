@@ -29,6 +29,7 @@ from .config import (
     slots_overlap,
     week_start,
 )
+from .closures import holiday_name
 from .data import merge_local_tournaments
 
 # Age group -> (background, text).
@@ -124,6 +125,7 @@ CSS = """
 .cs-chip.cs-priv { background: #F5EEFF; color: #4C1D95; border-left-color: #8B5CF6; padding: 2px 5px; }
 .cs-chip.cs-priv span { font-size: 11px; }
 .cs-chip.cs-priv.cs-req { outline: 2px dashed #8B5CF6; outline-offset: 1px; font-weight: 600; }
+.cs-hol { font-size: 11px; font-weight: 600; color: #8A4B00; font-style: italic; margin: 1px 0 2px; }
 .cs-grid th .cs-thead-t { margin-top: 4px; text-align: left; font-weight: 600; }
 .cs-grid th .cs-thead-t .cs-chip { margin: 0 0 3px 0; padding: 2px 5px; font-size: 11px; line-height: 1.2; }
 .cs-grid th .cs-thead-t .cs-chip span { display: block; font-weight: 400; font-size: 10.5px; opacity: .9; }
@@ -428,7 +430,11 @@ def court_grid_html(
     for wd in cols:
         d = (day_dates or {}).get(wd)
         sub = f'<br><small style="font-weight:400;opacity:.8">{d:%b %-d}</small>' if d and d != date.min else ""
-        tn_html = "".join(_tourn_head_chip(tn) for tn in on_day.get(wd, []))
+        hol = holiday_name(d) if d and d != date.min else ""
+        if hol:  # holidays written on their days (Nov 30, 2026)
+            sub += f'<div class="cs-hol">{html.escape(hol)}</div>'
+        # Local tournaments show on their courts, not under the day's name (Nov 30, 2026); travel ones do.
+        tn_html = "".join(_tourn_head_chip(tn) for tn in on_day.get(wd, []) if tn.kind != "local")
         if tn_html:
             sub += f'<div class="cs-thead-t">{tn_html}</div>'
         cls = ' class="cs-wkend"' if block_day(wd) else ""
@@ -673,17 +679,25 @@ def month_calendar_html(
                                f'{d:%-d}</div></td>')
                 continue
             if d in closures:
+                hol = holiday_name(d)
                 rows[0].append(f'<td class="cs-closed"{span}><div class="cs-datenum">{_daynum(d, start)}</div>'
-                               f'{html.escape(closures[d])}</td>')
+                               f'{html.escape(closures[d])}'
+                               + (f'<div class="cs-hol">{html.escape(hol)}</div>' if hol and hol != closures[d] else "")
+                               + '</td>')
                 continue
             has_tourn = any(tn.covers(d) for tn in (tournaments or []))
             if (d.weekday() >= 5 and d not in weekend_dates and d not in by_date and not has_tourn
                     and d not in priv_by_date):
+                hol = holiday_name(d)
                 rows[0].append(f'<td class="cs-out"{span}><div class="cs-datenum" style="opacity:.5">'
-                               f'{d:%-d}</div></td>')
+                               f'{d:%-d}</div>' + (f'<div class="cs-hol">{html.escape(hol)}</div>' if hol else "")
+                               + '</td>')
                 continue
             tchips = "".join(_tourn_chip(tn, compact=True) for tn in (tournaments or []) if tn.covers(d)
                              and (not highlight or tn.kind == "local" or set(tn.teams) & set(highlight)))
+            hol = holiday_name(d)
+            if hol:  # holidays written on their days (Nov 30, 2026)
+                tchips = f'<div class="cs-hol">{html.escape(hol)}</div>' + tchips
             day, privs = by_date.get(d, []), priv_by_date.get(d, [])
             if d.weekday() >= 5 or d in weekend_dates:  # 2-hour blocks: one box, in time order
                 chips = day_chips(day, privs)

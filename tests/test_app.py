@@ -394,6 +394,33 @@ def test_cancel_one_program_session(db):
     assert lps and not any(lp.runs_on(day) for lp in lps)
 
 
+def test_change_one_program_session(db):
+    """Nov 30, 2026: change one session's courts in place (and undo it)."""
+    at, _ = _open(db, "One session", 12)
+    at.radio(key="nav").set_value("Programs").run()
+    prog = next(s for s in at.selectbox if s.key and s.key.startswith("one_prog_")).value
+    at.radio(key=next(r.key for r in at.radio if r.key and r.key.startswith("one_mode_"))) \
+        .set_value("Change a session").run()
+    pick = next(s for s in at.selectbox if s.key and s.key.startswith("one_ch_pick_"))
+    i, day = pick.value
+    cts = next(m for m in at.multiselect if m.key and m.key.startswith("one_ch_c_"))
+    keep = cts.value[:1] if len(cts.value) > 1 else [7 if cts.value != [7] else 6]
+    cts.set_value(keep).run()
+    next(b for b in at.button if b.label == "Save this session").click().run()
+    assert not at.exception, at.exception
+    loc = at.session_state["inp"].locals
+    assert str(loc.at[i, "changes"]).startswith(f"{day:%m/%d/%Y} |")
+    from scheduler import clean
+    lps = [lp for lp in clean(at.session_state["inp"], date(2026, 11, 1), date(2026, 11, 30)).locals
+           if lp.row == i and lp.runs_on(day)]
+    assert lps and all(lp.courts == list(keep) for lp in lps)
+    undo = next(m for m in at.multiselect if m.key and m.key.startswith("one_undo_"))
+    undo.set_value([f"chg|{i}|{str(loc.at[i, 'changes']).strip()}"]).run()
+    next(b for b in at.button if b.label == "Undo").click().run()
+    assert not at.exception, at.exception
+    assert not str(at.session_state["inp"].locals.at[i, "changes"]).strip()
+
+
 # --------------------------------------------------------- roles (stage 1) --
 
 def _as(db, monkeypatch, email, seed=20, pid=None):

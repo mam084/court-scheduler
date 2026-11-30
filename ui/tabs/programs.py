@@ -9,19 +9,23 @@ from scheduler import ScheduleInput, clean
 from scheduler.config import ALL_COURTS, COURTS, DAYS, PROGRAM_KEYS, SLOT_KEYS, SLOTS, court_name, is_custom_slot
 from scheduler.data import (
     COLUMNS,
+    SessionChange,
     blank,
     clock_label,
+    format_session_changes,
     format_sessions,
     parse_clock,
     parse_courts,
     parse_date_ranges,
     parse_days,
     parse_names,
+    parse_session_changes,
     parse_sessions,
     parse_times,
     program_side,
 )
 from ui import dates
+from scheduler.views import courts_label
 from ui.common import plural
 from ui.flags import flags_panel
 from ui.state import S
@@ -30,7 +34,8 @@ from ui.state import S
 PROGRAM_TABLE_NAMES = {"program": "Program", "short": "Printout", "side": "Side", "days": "Days", "time": "Time",
                        "courts": "Courts", "coaches": "Coaches", "dates": "Dates",
                        "skip": "Cancelled", "holidays": "Runs on holidays", "sessions": "Sessions", "tag": "Tag",
-                       "meeting": "Meeting"}
+                       "meeting": "Meeting",
+                       "changes": "Changed sessions"}
 
 SLOT_CHOICES = list(SLOT_KEYS)  # every time, in time order: any of them on any day
 
@@ -509,76 +514,181 @@ def _edit(inp, start, end, cleaned, closures, ver):
                         st.rerun()
 
 
+def _session_times(lps, d) -> list[str]:
+    return sorted({lp.slot for lp in lps if lp.runs_on(d)}, key=SLOT_KEYS.index)
+
+
+def _session_courts(lps, d) -> list[int]:
+    return sorted({c for lp in lps if lp.runs_on(d) for c in lp.courts})
+
+
+def _times_text(times) -> str:
+    return ", ".join(sorted(times, key=SLOT_KEYS.index))
+
+
+def _courts_text(courts) -> str:
+    return ", ".join("P" if c not in COURTS else str(c) for c in sorted(courts))
+
+
+def _row_label(row: dict) -> str:
+    tag = "" if blank(row.get("tag")) else f" · {row['tag']}"
+    return f"{row['days']} · {row['time']}{tag}"
+
+
+def _changes_of(nl: pd.DataFrame, i, yr: int) -> list:
+    try:
+        return parse_session_changes(nl.at[i, "changes"] if "changes" in nl.columns else "", yr)
+    except ValueError:
+        return []
+
+
+def _set_changes(nl: pd.DataFrame, i, changes) -> pd.DataFrame:
+    if "changes" not in nl.columns:
+        nl["changes"] = ""
+    nl["changes"] = nl["changes"].astype(object)
+    nl.at[i, "changes"] = format_session_changes(changes)
+    return nl
+
+
 def _one_session(inp, start, end, cleaned, closures, ver):
-    """Add one extra session of a program, or cancel (and bring back) one."""
+    """Cancel, change or add one session of a program (Nov 30, 2026: change one in place, e.g. giving
+    up a court for a day, instead of cancelling it and adding it back). A changed or added session stays
+    part of its program row, so numbered sessions (Jump Start) keep counting right."""
     if inp.locals.empty or cleaned is None:
         st.caption("No programs yet: add one on the **Add a program** tab.")
-    else:
-        st.caption("For a single week: cancel one session (e.g. a holiday or low sign-ups) or add one extra. "
-                   "The rest of the program stays as it is.")
-        prog_names = list(dict.fromkeys(str(n).strip() for n in inp.locals["program"] if not blank(n)))
-        c1, c2 = st.columns([2, 1])
-        one_prog = c1.selectbox("Program", prog_names, key=f"one_prog_{ver}")
-        one_mode = c2.radio("Change", ["Cancel one session", "Add one session"], key=f"one_mode_{ver}",
-                            horizontal=True)
-        rows_of = inp.locals.index[inp.locals["program"].astype(str).str.strip() == one_prog].tolist()
-        lps = [lp for lp in cleaned.locals if lp.name == one_prog]
-        if one_mode == "Cancel one session":
-            # Every session it has left, over its own dates (not just the dates being scheduled).
-            spans = [r for lp in lps for r in lp.ranges] or [(start, end)]
-            run_dates = sorted({d for a_, b_ in spans for d in pd.date_range(a_, b_).date
-                                for lp in lps if lp.runs_on(d) and d not in closures})
-            if not run_dates:
-                st.caption(f"{one_prog} has no sessions left in these dates.")
-            else:
-                c_day = st.selectbox("Session", run_dates, format_func=lambda d: f"{d:%a %b %-d}",
-                                     key=f"one_cancel_{ver}")
-                if st.button("Cancel this session", type="primary", key=f"one_cancel_btn_{ver}"):
-                    nl = inp.locals.copy()
-                    nl["skip"] = nl["skip"].astype(object) if "skip" in nl.columns else ""
-                    for i in rows_of:
-                        if DAYS[c_day.weekday()] in parse_days(nl.at[i, "days"]):
-                            old = "" if blank(nl.at[i, "skip"]) else str(nl.at[i, "skip"]).strip()
-                            nl.at[i, "skip"] = "; ".join(x for x in (old, f"{c_day:%m/%d/%Y}") if x)
-                    if try_locals(nl, "cancel that session"):
-                        st.session_state.flash = done_msg(f"Cancelled {one_prog} on {c_day:%a %b %-d}")
-                        st.rerun()
+        return
+    st.caption("For a single day: cancel one session (e.g. low sign-ups), change one (a different time, "
+               "courts or day, e.g. giving up a court) or add one extra. The rest of the program stays as it is.")
+    yr = start.year
+    prog_names = list(dict.fromkeys(str(n).strip() for n in inp.locals["program"] if not blank(n)))
+    c1, c2 = st.columns([2, 2])
+    one_prog = c1.selectbox("Program", prog_names, key=f"one_prog_{ver}")
+    one_mode = c2.radio("Change", ["Cancel a session", "Change a session", "Add a session"], key=f"one_mode_{ver}",
+                        horizontal=True)
+    rows_of = inp.locals.index[inp.locals["program"].astype(str).str.strip() == one_prog].tolist()
+    lps = [lp for lp in cleaned.locals if lp.name == one_prog]
+    by_row = {i: [lp for lp in lps if lp.row == i] for i in rows_of}
+    rows = {i: inp.locals.fillna("").loc[i].to_dict() for i in rows_of}
+    # Every session it has left, over its own dates (not just the dates being scheduled).
+    spans = [r for lp in lps for r in lp.ranges] or [(start, end)]
+    run_dates = sorted({d for a_, b_ in spans for d in pd.date_range(a_, b_).date
+                        for lp in lps if lp.runs_on(d) and d not in closures})
+    many = len(rows_of) > 1
+
+    if one_mode == "Cancel a session":
+        if not run_dates:
+            st.caption(f"{one_prog} has no sessions left.")
         else:
-            dv = program_defaults(inp.locals.fillna("").loc[rows_of[0]].to_dict() if rows_of else None,
-                                  rows_of[0] if rows_of else None)
-            c1, c2, c3 = st.columns(3)
-            a_day = c1.date_input("Date", value=dv["p_start"] or start, format="MM/DD/YYYY",
-                                  key=f"one_add_day_{ver}")
-            a_times = c2.multiselect("Time", SLOT_CHOICES + dv["own"], default=dv["times"] + dv["own"],
-                                     format_func=slot_label, key=f"one_add_t_{ver}")
-            a_courts = c3.multiselect("Courts", ALL_COURTS, default=[c for c in dv["courts"] if c in ALL_COURTS],
-                                      format_func=court_name, key=f"one_add_c_{ver}")
-            if st.button("Add this session", type="primary", disabled=not a_times, key=f"one_add_btn_{ver}"):
-                base = inp.locals.fillna("").loc[rows_of[0]].to_dict() if rows_of else {}
-                row = {c: base.get(c, "") for c in COLUMNS["Locals"]}
-                row.update({"days": DAYS[a_day.weekday()], "time": ", ".join(sorted(a_times, key=SLOT_KEYS.index)),
-                            "courts": ", ".join("P" if c not in COURTS else str(c) for c in sorted(a_courts)) or "TBD",
-                            "dates": f"{a_day:%m/%d/%Y}", "skip": "",
-                            "holidays": "Yes"})  # a session added for a day runs that day, holiday or not
-                if try_locals(pd.concat([inp.locals, pd.DataFrame([row])], ignore_index=True), "add that session"):
-                    st.session_state.flash = done_msg(f"Added a {one_prog} session on {a_day:%a %b %-d}")
-                    st.rerun()
-        skipped = [(i, d) for i in rows_of if "skip" in inp.locals.columns and not blank(inp.locals.at[i, "skip"])
-                   for d in str(inp.locals.at[i, "skip"]).split(";") if d.strip()]
-        if skipped:
-            labels_sk = {f"{i}|{d.strip()}": f"{d.strip()} ({inp.locals.at[i, 'days']})" for i, d in skipped}
-            undo_sk = st.multiselect(f"Cancelled {one_prog} sessions · pick any to bring back", list(labels_sk),
-                                     format_func=lambda k: labels_sk[k], key=f"one_undo_{ver}")
-            if st.button("Bring back", disabled=not undo_sk, key=f"one_undo_btn_{ver}"):
+            c_day = st.selectbox("Session", run_dates, format_func=lambda d: f"{d:%a %b %-d}",
+                                 key=f"one_cancel_{ver}")
+            if st.button("Cancel this session", type="primary", key=f"one_cancel_btn_{ver}"):
                 nl = inp.locals.copy()
-                for k in undo_sk:
-                    i, d = k.split("|", 1)
-                    i = int(i)
-                    nl.at[i, "skip"] = "; ".join(x.strip() for x in str(nl.at[i, "skip"]).split(";")
-                                                 if x.strip() and x.strip() != d)
-                if try_locals(nl, "bring those sessions back"):
-                    st.session_state.flash = done_msg(f"Brought back {plural(len(undo_sk), 'session')} of {one_prog}")
+                nl["skip"] = nl["skip"].astype(object) if "skip" in nl.columns else ""
+                for i in rows_of:
+                    chs = _changes_of(nl, i, yr)
+                    here = [c for c in chs if c.day == c_day]
+                    off = {c.was for c in here if c.was is not None}  # their usual days stay off too
+                    if here:
+                        nl = _set_changes(nl, i, [c for c in chs if c.day != c_day])
+                    if DAYS[c_day.weekday()] in parse_days(nl.at[i, "days"]):
+                        off.add(c_day)
+                    old = [x.strip() for x in ("" if blank(nl.at[i, "skip"]) else str(nl.at[i, "skip"])).split(";")
+                           if x.strip()]
+                    nl.at[i, "skip"] = "; ".join(old + [f"{w:%m/%d/%Y}" for w in sorted(off)
+                                                         if f"{w:%m/%d/%Y}" not in old])
+                if try_locals(nl, "cancel that session"):
+                    st.session_state.flash = done_msg(f"Cancelled {one_prog} on {c_day:%a %b %-d}")
                     st.rerun()
+
+    elif one_mode == "Change a session":
+        sess = [(i, d) for d in run_dates for i in rows_of if any(lp.runs_on(d) for lp in by_row[i])]
+        if not sess:
+            st.caption(f"{one_prog} has no sessions left.")
+        else:
+            def _lab(k):
+                i, d = k
+                t = _times_text(_session_times(by_row[i], d))
+                cts = courts_label(_session_courts(by_row[i], d))
+                return f"{d:%a %b %-d} · {t}" + (f" · Ct {cts}" if cts else "") \
+                    + (f" ({_row_label(rows[i])})" if many else "")
+            pick = st.selectbox("Session", sess, format_func=_lab, key=f"one_ch_pick_{ver}")
+            i, d = pick
+            cur_t, cur_c = _session_times(by_row[i], d), _session_courts(by_row[i], d)
+            c1, c2, c3 = st.columns(3)
+            n_day = c1.date_input("Day", value=d, format="MM/DD/YYYY", key=f"one_ch_day_{ver}_{i}_{d}")
+            own = [t for t in cur_t if t not in SLOT_CHOICES]
+            n_times = c2.multiselect("Time", SLOT_CHOICES + own, default=cur_t, format_func=slot_label,
+                                     key=f"one_ch_t_{ver}_{i}_{d}")
+            n_courts = c3.multiselect("Courts", ALL_COURTS, default=[c for c in cur_c if c in ALL_COURTS],
+                                      format_func=court_name, key=f"one_ch_c_{ver}_{i}_{d}")
+            same = n_day == d and set(n_times) == set(cur_t) and set(n_courts) == set(cur_c)
+            if st.button("Save this session", type="primary", disabled=not n_times or same,
+                         key=f"one_ch_btn_{ver}"):
+                nl = inp.locals.copy()
+                chs = _changes_of(nl, i, yr)
+                prev = next((c for c in chs if c.day == d), None)
+                was = prev.was if prev else d
+                chs = [c for c in chs if c is not prev]
+                normal = rows[i]
+                back_to_normal = (prev is not None and was is not None and n_day == was
+                                  and _times_text(n_times) == _times_text(
+                                      [t for t in SLOT_KEYS if t in (parse_times(normal["time"], programs=True) or [])])
+                                  and set(n_courts) == set(parse_courts(normal["courts"])))
+                if not back_to_normal:
+                    chs.append(SessionChange(was, n_day, _times_text(n_times), _courts_text(n_courts)))
+                nl = _set_changes(nl, i, chs)
+                if try_locals(nl, "change that session"):
+                    moved = f" (moved to {n_day:%a %b %-d})" if n_day != d else ""
+                    st.session_state.flash = done_msg(f"Changed {one_prog} on {d:%a %b %-d}{moved}")
+                    st.rerun()
+
+    else:
+        i = rows_of[0]
+        if many:
+            i = st.selectbox("Which part of the program", rows_of, format_func=lambda k: _row_label(rows[k]),
+                             key=f"one_add_row_{ver}")
+        dv = program_defaults(rows[i], i)
+        c1, c2, c3 = st.columns(3)
+        a_day = c1.date_input("Date", value=dv["p_start"] or start, format="MM/DD/YYYY", key=f"one_add_day_{ver}")
+        a_times = c2.multiselect("Time", SLOT_CHOICES + dv["own"], default=dv["times"] + dv["own"],
+                                 format_func=slot_label, key=f"one_add_t_{ver}_{i}")
+        a_courts = c3.multiselect("Courts", ALL_COURTS, default=[c for c in dv["courts"] if c in ALL_COURTS],
+                                  format_func=court_name, key=f"one_add_c_{ver}_{i}")
+        if st.button("Add this session", type="primary", disabled=not a_times, key=f"one_add_btn_{ver}"):
+            nl = inp.locals.copy()
+            chs = _changes_of(nl, i, yr) + [SessionChange(None, a_day, _times_text(a_times), _courts_text(a_courts))]
+            if try_locals(_set_changes(nl, i, chs), "add that session"):
+                st.session_state.flash = done_msg(f"Added a {one_prog} session on {a_day:%a %b %-d}")
+                st.rerun()
+
+    # Undo: cancelled sessions come back, changed ones go back to normal, added ones go away.
+    undo = {}
+    for i in rows_of:
+        part = f" ({_row_label(rows[i])})" if many else ""
+        if "skip" in inp.locals.columns and not blank(inp.locals.at[i, "skip"]):
+            for d in str(inp.locals.at[i, "skip"]).split(";"):
+                if d.strip():
+                    undo[f"skip|{i}|{d.strip()}"] = f"Cancelled {d.strip()}{part}"
+        for c in _changes_of(inp.locals, i, yr):
+            what = (f"Added {c.day:%a %b %-d}" if c.was is None else
+                    f"Changed {c.was:%a %b %-d}" + (f" → {c.day:%a %b %-d}" if c.day != c.was else ""))
+            undo[f"chg|{i}|{c.text()}"] = f"{what} · {c.time}" + (f" · Ct {c.courts}" if c.courts else "") + part
+    if undo:
+        pick_u = st.multiselect(f"Cancelled, changed or added {one_prog} sessions · pick any to undo", list(undo),
+                                format_func=undo.get, key=f"one_undo_{ver}")
+        if st.button("Undo", disabled=not pick_u, key=f"one_undo_btn_{ver}"):
+            nl = inp.locals.copy()
+            for k in pick_u:
+                kind, i, val = k.split("|", 2)
+                i = int(i)
+                if kind == "skip":
+                    nl.at[i, "skip"] = "; ".join(x.strip() for x in str(nl.at[i, "skip"]).split(";")
+                                                 if x.strip() and x.strip() != val)
+                else:
+                    nl = _set_changes(nl, i, [c for c in _changes_of(nl, i, yr) if c.text() != val])
+            if try_locals(nl, "undo those"):
+                st.session_state.flash = done_msg(f"Undid {plural(len(pick_u), 'session change')} for {one_prog}")
+                st.rerun()
 
 
 def _add(inp, start, end, cleaned, closures, ver):
@@ -626,7 +736,7 @@ def render():
               help="Turn off to change several programs in a row, then press Auto-schedule once at the end.")
     ver = st.session_state.get("locals_ver", 0)
     args = (inp, start, end, cleaned, closures, ver)
-    t_list, t_edit, t_one, t_add = st.tabs(["Current programs", "Edit a program", "Add or cancel one session",
+    t_list, t_edit, t_one, t_add = st.tabs(["Current programs", "Edit a program", "Cancel, change or add a session",
                                             "Add a program"], key="prog_tabs")
     with t_list:
         _current(*args)

@@ -105,3 +105,52 @@ def test_adding_a_program_only_counts_that_program_as_changed():
                                          "dates": "1/4/2027-3/1/2027", "sessions": "", "tag": "", "meeting": ""}])],
                     ignore_index=True)
     assert [r["program"] for r in _changed(old, new)] == ["Open Gym"]
+
+
+def test_one_session_changed_in_place_keeps_numbering():
+    """Nov 30, 2026: one session changed (another day, time or courts) or added stays part of its row,
+    so Jump Start's numbering counts it; its usual day is off."""
+    from scheduler.data import format_session_changes, parse_session_changes
+    inp = _inp()
+    txt = "11/11/2026 > 11/12/2026 | 5:30 | 4; 11/18/2026 | 3:30 | 1; added 11/20/2026 | 3:30 | P"
+    ch = parse_session_changes(txt, 2026)
+    assert format_session_changes(ch) == txt
+    inp.locals["changes"] = ""
+    i = inp.locals.index[(inp.locals["program"] == "Jump Start") & (inp.locals["tag"] == "A")][0]
+    inp.locals.at[i, "changes"] = txt
+    data = clean(inp, S, E)
+    mine = [lp for lp in data.locals if lp.row == i]
+    assert not any(lp.runs_on(date(2026, 11, 11)) for lp in mine)
+    moved = [lp for lp in mine if lp.runs_on(date(2026, 11, 12))]
+    assert [(lp.slot, lp.courts) for lp in moved] == [("5:30", [4])]
+    assert [lp.courts for lp in mine if lp.runs_on(date(2026, 11, 18))] == [[1]]
+    m = session_meetings(data.locals, data.closures)
+    # Session 9: 11/4, 11/12 (moved), 11/18, 11/20 (added), 11/25 -> 5 meetings
+    assert m[i, date(2026, 11, 12)] == ("9", 2, 5) and m[i, date(2026, 11, 20)] == ("9", 4, 5)
+    r = solve(inp, S, E, time_limit_s=10)
+    a = r.assignments
+    on12 = a[(a["date"] == date(2026, 11, 12)) & (a["name"] == "Jump Start")]
+    assert set(on12["court"]) == {4} and set(on12["slot"]) == {"5:30"}
+    assert not len(a[(a["date"] == date(2026, 11, 12)) & (a["kind"] == "Practice") & (a["court"] == 4)
+                     & (a["slot"] == "5:30")])
+
+
+def test_paper_says_no_js_and_holidays():
+    """Nov 30, 2026: the printed court view says "No JS" on a Jump Start day without it, and names
+    holidays on their days; the court view and calendar name holidays too."""
+    from scheduler.closures import holiday_name
+    from scheduler.paper import no_program_days, paper_weeks_html
+    from scheduler.views import month_calendar_html
+    inp = _inp()
+    i = inp.locals.index[inp.locals["program"] == "Jump Start"]
+    inp.locals["skip"] = inp.locals["skip"].astype(object)
+    inp.locals.loc[i, "skip"] = "11/18/2026"
+    data = clean(inp, S, E)
+    off = no_program_days(data.locals)
+    assert date(2026, 11, 18) in off and date(2026, 11, 11) not in off
+    assert holiday_name(date(2026, 11, 11)) == "Veterans Day"
+    r = solve(inp, S, E, time_limit_s=10)
+    h = paper_weeks_html(r.assignments, S, E, data.closures, r.tournaments, locals_=data.locals)
+    assert "No JS" in h and "Veterans Day" in h and "Thanksgiving" in h
+    cal = month_calendar_html(r.assignments, S, E, data.closures, weekend_dates=r.weekend_dates)
+    assert "Veterans Day" in cal

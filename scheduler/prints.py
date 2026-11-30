@@ -15,6 +15,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from . import clock
+from .closures import holiday_name
 from .config import SLOT_KEYS, WEEK_ORDER, court_short, team_is_boys, week_start
 from .labels import label_map, label_of, short_label, with_labels
 from .views import PRINT_BUTTON, _text, courts_label
@@ -122,6 +123,7 @@ CAL_CSS = """
              font-variant-numeric: tabular-nums; }
 .pc .pc-nm { overflow: hidden; text-overflow: ellipsis; padding-left: 4px; border-left: 3px solid; }
 .pc .pc-loc .pc-nm { color: #5b6475; font-style: italic; }
+.pc .pc-hol { font-size: 10px; font-weight: 700; font-style: italic; color: #8A4B00; margin: 0 0 2px; }
 .pc .pc-tn { font-size: 10px; font-weight: 700; border-radius: 3px; padding: 1px 4px; margin: 1px 0 3px;
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc .pc-travel { color: #B21E1E; border: 1.5px solid #B21E1E; background: #fff; }
@@ -207,7 +209,8 @@ def calendar_print_html(assignments: pd.DataFrame, start: date, end: date, closu
                     cells.append(f'<td class="pc-closed">{num}<div class="pc-closed-why">'
                                  f'{html.escape(closures[d])}</div></td>')
                     continue
-                tn_html = "".join(
+                hol = holiday_name(d)
+                tn_html = (f'<div class="pc-hol">{html.escape(hol)}</div>' if hol else "") + "".join(
                     f'<div class="pc-tn pc-{tn.kind}" title="{html.escape(tn.name)}">'
                     f'{html.escape(tn.label())}</div>'
                     for tn in tournaments if tn.covers(d)
@@ -255,6 +258,7 @@ PRETTY_CSS = """
            text-transform: uppercase; letter-spacing: .6px; }
 .pw-dh i { margin-left: auto; font-size: 10px; font-style: normal; color: #8a93a3; }
 .pw-in { padding: 5px 6px 7px; display: flex; flex-direction: column; gap: 3px; }
+.pw-hol { font-size: 10.5px; font-weight: 700; font-style: italic; color: #8A4B00; margin: 2px 1px; }
 .pw-t { font-size: 10px; font-weight: 800; color: #5b6475; letter-spacing: .4px; margin: 4px 1px 0;
         display: flex; align-items: center; gap: 6px; }
 .pw-t::after { content: ""; flex: 1; height: 1px; background: #e3e6ec; }
@@ -361,7 +365,9 @@ def calendar_pretty_html(assignments: pd.DataFrame, start: date, end: date, clos
                 cells.append(f'<div class="pw-day pw-wk">{dh}<div class="pw-closed">Closed<br>'
                              f'{html.escape(closures[d])}</div></div>')
                 continue
-            inner = [_pretty_tourn(tn) for tn in tournaments if tn.covers(d)
+            hol = holiday_name(d)
+            inner = ([f'<div class="pw-hol">{html.escape(hol)}</div>'] if hol else []) + \
+                [_pretty_tourn(tn) for tn in tournaments if tn.covers(d)
                      and (not highlight or tn.kind == "local" or set(tn.teams) & set(highlight))]
             cur = None
             for r in by_date.get(d, []):
