@@ -2055,3 +2055,27 @@ def test_coaches_see_only_published_dates(db, monkeypatch):
     at.radio(key="nav").set_value("Calendar").run()
     assert not any("Not published yet" in c.value for c in at.caption)
     assert team in " ".join(str(m.value) for m in at.markdown)
+
+
+def test_tough_week_form(db):
+    """Dec 2026: Tournaments tab -> Tough weeks: one less practice for girls 15s-17s, made up next to it."""
+    at, _ = _open(db, "Tough", 13)
+    at.radio(key="nav").set_value("Tournaments").run()
+    v = at.session_state["locals_ver"] if "locals_ver" in at.session_state else 0
+    at.date_input(key=f"tw_wk_{v}").set_value(date(2026, 11, 10)).run()
+    ages = [a for a in at.multiselect(key=f"tw_ages_{v}").options if int(a) >= 15][:2]
+    at.multiselect(key=f"tw_ages_{v}").set_value(ages).run()
+    at.checkbox(key=f"tw_light_{v}").check().run()
+    at.checkbox(key=f"tw_pair_{v}").check().run()
+    next(b for b in at.button if b.label == "Add tough week").click().run()
+    assert not at.exception, at.exception
+    tw = at.session_state["inp"].tough_weeks
+    assert len(tw) == 1 and tw.iloc[0]["week"] == "11/08/2026" and tw.iloc[0]["ages"] in (f"{ages[0]}-{ages[-1]}", ", ".join(map(str, ages)), str(ages[0]))
+    assert tw.iloc[0]["lighter"] == "either" and tw.iloc[0]["pairing"] == "Yes"
+    assert at.session_state["result"].ok
+    labs = [m.options for m in at.multiselect if m.key and m.key.startswith("tw_drop_")][0]
+    m_ = next(m for m in at.multiselect if m.key and m.key.startswith("tw_drop_"))
+    m_.set_value(labs).run()
+    next(b for b in at.button if b.label == "Remove" and b.key.startswith("tw_rm_")).click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["inp"].tough_weeks.dropna(how="all").empty

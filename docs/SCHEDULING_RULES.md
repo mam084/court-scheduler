@@ -73,7 +73,8 @@ below it, so breaking one higher rule outweighs breaking several lower ones.
    its first, so shortfalls get spread across teams instead of one team losing
    both. Missed practices count 1.5× in the week before a tournament. Third or
    fourth practices for teams that asked for more fill in when there's room.
-2. **Pairing (3 teams on 2 courts) is the absolute last option.** It's only used
+2. **Pairing (3 teams on 2 courts) is the absolute last option** (except in a
+   tough week that allows it, see "Tough weeks"). It's only used
    when there's no court space left and the alternative is a team missing a
    practice. It's never used to give a team an extra practice.
 3. **No practice the day before a travel tournament.** A late practice that
@@ -172,6 +173,20 @@ Court 2 is used only when every other court is taken. The order is set in
 
 The practice court is never used for team practices; it's for locals programs
 and privates.
+
+## Tough weeks
+
+Tournaments tab → **Tough weeks**, for a week that's hard to fit (like the one
+right after a big tournament). Pick the week and its teams (club and ages, or
+listed teams), then either or both:
+
+- **One less practice that week**, made up the week after, the week before, or
+  whichever of the two fits better. The makeup week gets a third practice; it
+  counts as much as any of the team's practices, and if it can't fit it's flagged.
+- **Allow 3 teams on 2 courts that week.** Pairing then costs just under a
+  weekday back-to-back, so it's used to avoid back-to-back days, Thu/Fri,
+  Fri/Sat and weekend practices, but never just to land on a preferred time.
+  Other weeks keep pairing as the absolute last option.
 
 ## Weekends, holidays, breaks
 
