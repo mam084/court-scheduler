@@ -2000,3 +2000,32 @@ def test_day_notes_added_on_open_days(db):
     assert at.session_state["inp"].day_notes.iloc[-1]["note"] == "PUSD no school"
     at.radio(key="nav").set_value("Calendar").run()
     assert any("PUSD no school" in m.value for m in at.markdown)
+
+
+def test_season_break_and_every_week_practice(db):
+    """Dec 2026: a team on a break until further notice; another kept on a day and time every week."""
+    at, _ = _open(db, "Breaks", 11)
+    at.radio(key="nav").set_value("Edit practices").run()
+    team = at.selectbox(key="ed_team").value
+    at.radio(key="ed_mode").set_value("Season break").run()
+    at.date_input(key=f"br_from_{team}").set_value(date(2026, 11, 16)).run()
+    next(b for b in at.button if b.label == "Add break").click().run()
+    assert not at.exception, at.exception
+    t = at.session_state["inp"].teams
+    assert t.loc[t["team"] == team, "breaks"].iloc[0] == "from 11/16/2026"
+    a = at.session_state["result"].assignments
+    mine = a[(a["kind"] == "Practice") & (a["name"] == team)]
+    assert len(mine) and (mine["date"] < date(2026, 11, 16)).all()
+    sf = at.session_state["result"].shortfalls
+    assert sf[sf["team"] == team].empty
+    next(b for b in at.button if b.label == "Clear breaks").click().run()
+    t = at.session_state["inp"].teams
+    assert t.loc[t["team"] == team, "breaks"].iloc[0] == ""
+
+    at.radio(key="ed_mode").set_value("Set usual days").run()
+    at.multiselect(key=f"ed_ud_{team}").set_value(["Thu"]).run()
+    at.checkbox(key=f"ed_always_{team}").check().run()
+    next(b for b in at.button if b.label == "Set usual days").click().run()
+    assert not at.exception, at.exception
+    ov = at.session_state["inp"].overrides
+    assert ov.iloc[-1]["action"] == "Always" and ov.iloc[-1]["days"] == "Thu"

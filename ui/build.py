@@ -36,7 +36,7 @@ def _held(assignments: pd.DataFrame, req: dict) -> pd.DataFrame:
             with contextlib.suppress(ValueError, TypeError, KeyError):
                 gone.add((r["team"], pd.to_datetime(str(r["date"])).date(), str(r["time"]).strip()))
     # New usual days for a team: that team's practices are free to move (everyone else's stay).
-    loose = {r["team"] for r in det.get("rows") or [] if str(r.get("action", "")).strip().lower().startswith("usual")}
+    loose = {r["team"] for r in det.get("rows") or [] if str(r.get("action", "")).strip().lower().startswith(("usual", "always"))}
     keep = [(n, d, s) not in gone and n not in loose for n, d, s in zip(p["name"], p["date"], p["slot"])]
     return p[keep]
 

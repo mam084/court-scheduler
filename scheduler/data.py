@@ -11,7 +11,9 @@ Teams         team, club, age, head_coach, assistants, start_date, priority,
               within the age group: "16-1" or just 1 = the top 16s team, "16-3"
               the third; boys and girls teams can share a rank; blank = from
               the name: "Black" 1, "Green" 2. Older column name: level),
-              practices (per week; blank = 2)
+              practices (per week; blank = 2), breaks (dates the team takes off,
+              like "1/19-5/31", or "from 1/19" until further notice: no
+              practices and nothing counted as missed)
 Availability  who, type, days, dates, times, note
 Wishlist      team, choice, days, times, note
 Locals        program, side (Girls/Boys), days, time, courts, coaches, on_site, dates,
@@ -30,6 +32,8 @@ Overrides     team, action, date, days, time, court, note: manual edits the
                         found that week if possible
                 Cancel  same, but no makeup (the week's target drops by 1)
                 Usual   fix the team's usual weekly days + time (+ court)
+                Always  same, and the team practices then every week it can,
+                        ahead of everything but the hard rules (Dec 2026)
 Privates      coach, date, time (start; 1-hour sessions), court, type (Team /
               Coach reps; blank = a player private), team (team privates), player, note
 Tournaments   name, type (Local / Travel), start_date, end_date, club, ages,
@@ -89,7 +93,7 @@ from .config import (
 
 COLUMNS = {
     "Teams": ["team", "club", "age", "head_coach", "assistants", "start_date", "priority",
-              "weekend_only", "weekend_pref", "late_ok", "rank", "practices", "peck_move"],
+              "weekend_only", "weekend_pref", "late_ok", "rank", "practices", "peck_move", "breaks"],
     "Availability": ["who", "type", "days", "dates", "times", "note"],
     "Wishlist": ["team", "choice", "days", "times", "note"],
     "Locals": ["program", "side", "days", "time", "courts", "coaches", "on_site", "dates", "skip", "holidays",
@@ -924,6 +928,22 @@ def parse_date_ranges(value, year: int) -> list[tuple[date, date]]:
     return out
 
 
+def parse_breaks(value, year) -> list[tuple[date, date | None]]:
+    """A team's breaks: '1/19-5/31; from 7/1' -> [(Jan 19, May 31), (Jul 1, None)].
+    'from 1/19', '1/19-' or '1/19 on' = from then until further notice."""
+    if blank(value):
+        return []
+    out = []
+    for tok in parse_list(value):
+        t = tok.strip()
+        m = re.match(r"^(?:from|starting)\s+(.+?)(?:\s+on)?$", t, re.I) or re.match(r"^(.+?)\s*(?:-|–|\bon(?:ward)?s?)$", t, re.I)
+        if m:
+            out.append((to_date(m.group(1).strip(), year), None))
+        else:
+            out.extend(parse_date_ranges(t, year))
+    return out
+
+
 def to_date(value, year: int | None = None) -> date:
     """A cell -> date. Dates without a year use `year` (a number, or month -> year)."""
     if isinstance(value, (date, datetime, pd.Timestamp)):
@@ -997,9 +1017,27 @@ class Team:
     # A hand move in the pecking order across age groups (Nov 2026): "above 18-Danielle" or
     # "below 16 Black" puts this team right next to that one, whatever their ages and ranks.
     peck_move: str = ""
+    # Breaks (Dec 2026): (first day off, last day off or None = until further notice). Like the
+    # days before the season starts: no practices, and nothing counted as missed.
+    breaks: list = field(default_factory=list)
 
     def allowed(self, slot: str) -> bool:
         return slot_allowed_for_age(self.age, slot, self.late_ok)
+
+    def on_break(self, d: date) -> bool:
+        return any(a <= d and (b is None or d <= b) for a, b in self.breaks)
+
+    def off_season(self, d: date) -> bool:
+        """Before the season starts, or on a break: the team doesn't practice that day."""
+        return bool(self.start and d < self.start) or self.on_break(d)
+
+    def off_reason(self, d: date) -> str:
+        if self.start and d < self.start:
+            return f"the team's season starts {self.start:%-m/%-d}"
+        for a, b in self.breaks:
+            if a <= d and (b is None or d <= b):
+                return f"the team is on a break from {a:%-m/%-d}" + (f" to {b:%-m/%-d}" if b else "")
+        return ""
 
     @property
     def staff(self) -> list[str]:
@@ -1450,6 +1488,7 @@ class CleanInput:
     makeups: dict = field(default_factory=dict)              # (team, week's Sunday) -> extra practices that week
     hand_weeks: set = field(default_factory=set)             # week's Sunday -> only hand-placed practices that week
     hours: dict = field(default_factory=dict)                # (team, date, slot) -> hours.Hours (own start/end)
+    always: dict = field(default_factory=dict)               # team -> [(weekday, slot)]: every week it can (Dec 2026)
 
     @property
     def coaches(self) -> list[str]:
@@ -1527,6 +1566,7 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
             priority = default_priority(age) if blank(pr) else max(1, min(3, int(float(pr))))
             w_only = parse_weekend_tokens(r.get("weekend_only"), year)
             w_pref = parse_weekend_tokens(r.get("weekend_pref"), year)
+            t_breaks = parse_breaks(r.get("breaks"), year)
         except (ValueError, TypeError) as e:
             errors.append(f"{row}: {e}")
             continue
@@ -1549,7 +1589,8 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
                 errors.append(f"{row}: practices should be between 1 and {MAX_PRACTICES_PER_WEEK} a week")
                 continue
         teams.append(Team(name, club, age, heads, assistants, team_start, priority, w_only, w_pref, late_ok,
-                          level, per_week, "" if blank(r.get("peck_move")) else str(r["peck_move"]).strip()))
+                          level, per_week, "" if blank(r.get("peck_move")) else str(r["peck_move"]).strip(),
+                          t_breaks))
 
     team_names = {t.name for t in teams}
     people = {c for t in teams for c in t.staff}
@@ -1806,6 +1847,7 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
     makeups: dict = {}
     usual: dict = {}
     usual_court: dict = {}
+    always: dict = {}
     hand_weeks: set = set()
     odf = getattr(inp, "overrides", None)
     for i, r in (odf.iterrows() if isinstance(odf, pd.DataFrame) else []):
@@ -1864,7 +1906,7 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
                 d = to_date(r["date"], year)
                 wk = d - timedelta(days=(d.weekday() + 1) % 7)  # its Sunday
                 makeups[(tname, wk)] = makeups.get((tname, wk), 0) + 1
-            elif action.startswith("usual") or action.startswith("fix"):
+            elif action.startswith("usual") or action.startswith("fix") or action.startswith("always"):
                 days = [x for x in parse_days(r.get("days")) if x in WEEKDAYS]
                 if not days or not times:
                     raise ValueError("needs weekdays and a time, e.g. Tue, Thu at 5:30")
@@ -1872,10 +1914,14 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
                 if slot not in WEEKDAY_KEYS:
                     raise ValueError("usual days need a weekday practice time (3:45, 5:30 or 7:20)")
                 usual[tname] = [(x, slot) for x in days][:team.per_week]
+                if action.startswith("always"):
+                    always[tname] = list(usual[tname])
+                else:
+                    always.pop(tname, None)
                 if court is not None:
                     usual_court[tname] = court
             else:
-                raise ValueError("action should be Add, Extra, Makeup, Remove, Cancel, Usual or Hand only")
+                raise ValueError("action should be Add, Extra, Makeup, Remove, Cancel, Usual, Always or Hand only")
         except (ValueError, TypeError, KeyError) as e:
             errors.append(f"{row}: {e}")
     if errors:
@@ -1884,7 +1930,7 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
     from .hours import from_table
     return CleanInput(teams, rules, wishes, locals_, weekends, closures, warnings, tournaments, roster,
                       pins, cancels, usual, usual_court, makeups, hand_weeks,
-                      from_table(getattr(inp, "hours", None)))
+                      from_table(getattr(inp, "hours", None)), always)
 
 
 def rename_team(inp: ScheduleInput, old: str, new: str) -> None:

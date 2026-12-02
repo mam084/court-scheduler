@@ -20,7 +20,7 @@ from scheduler.config import (
     slots_overlap,
     week_start,
 )
-from scheduler.data import COLUMNS
+from scheduler.data import COLUMNS, parse_breaks
 from ui import dates
 from ui.common import plural, tournament_note
 from ui.edits import apply_overrides, change_prefs, open_courts, pref_key, submit_request
@@ -367,7 +367,7 @@ def render():
             mode = st.radio("What do you want to do?", ["Move a practice", "Add a practice", "Remove a practice",
                                                         "Makeup practice", "Change a practice's hours",
                                                         "Suggest a preference", "Set usual days",
-                                                        "Practices per week"]
+                                                        "Practices per week", "Season break"]
                             if CAN else ["Ask to move a practice", "Ask for an extra practice",
                                          "Ask to cancel a practice"],
                             key="ed_mode",
@@ -574,6 +574,8 @@ def render():
                                       "time": "", "court": "", "note": mk_why.strip() or "makeup"}] * int(mk_n),
                                     f"{e_team} gets {plural(int(mk_n), 'makeup practice')} the week of "
                                     f"{ws_:%b %-d}.")
+            elif mode == "Season break":
+                _season_break(e_team, team_names, start)
             elif mode == "Practices per week":
                 st.caption("For a team that wants more (or fewer) practices every week. The scheduler gives the "
                            "first two the usual priority; a 3rd or more is added wherever there's room without "
@@ -598,14 +600,25 @@ def render():
                 us = st.selectbox("Time", WEEKDAY_KEYS, format_func=lambda k: SLOTS[k], key=f"ed_us_{e_team}",
                                   index=WEEKDAY_KEYS.index(usual_rows["slot"].iloc[0])
                                   if len(usual_rows) and usual_rows["slot"].iloc[0] in WEEKDAY_KEYS else 1)
+                was_always = any(str(r_["team"]) == e_team and str(r_["action"]).strip().lower().startswith("always")
+                                 for _, r_ in inp.overrides.iterrows())
+                every = st.checkbox("Every week, no matter what", value=was_always, key=f"ed_always_{e_team}",
+                                    help="For a team that has to have this day and time (say 14-Ari, Thursdays at "
+                                         "5:30). Pick just that day, and the scheduler finds the rest of the week. "
+                                         "It's kept every week ahead of every preference, so other teams move "
+                                         "around it. Only hard rules (a tournament, a closure, a girls head "
+                                         "coach's no-date) can stop it, and those weeks are flagged.")
                 if st.button("Set usual days", type="primary", width="stretch", disabled=not ud):
+                    acts = inp.overrides["action"].astype(str).str.lower()
                     keep = inp.overrides[~((inp.overrides["team"] == e_team) &
-                                           inp.overrides["action"].astype(str).str.lower().str.startswith("usual"))]
+                                           (acts.str.startswith("usual") | acts.str.startswith("always")))]
                     original = inp.overrides.copy()
                     inp.overrides = keep.reset_index(drop=True)
-                    apply_overrides([{"team": e_team, "action": "Usual", "date": "", "days": ", ".join(ud),
-                                      "time": us, "court": "", "note": "set by hand"}],   # no home court (Nov 2026)
-                                    f"{e_team} now practices {' & '.join(ud)} at {us}.", backup=original)
+                    apply_overrides([{"team": e_team, "action": "Always" if every else "Usual", "date": "",
+                                      "days": ", ".join(ud), "time": us, "court": "",
+                                      "note": "every week" if every else "set by hand"}],   # no home court (Nov 2026)
+                                    f"{e_team} now practices {' & '.join(ud)} at {us}"
+                                    + (", every week." if every else "."), backup=original)
 
         if CAN:
             _import_sheet(cleaned)
@@ -636,7 +649,7 @@ def render():
                         if act_ in ("add", "extra"):
                             held_rows.append({"team": r_["team"], "action": "Remove", "date": r_["date"],
                                               "time": r_["time"]})
-                        elif act_.startswith("usual"):
+                        elif act_.startswith("usual") or act_.startswith("always"):
                             held_rows.append({"team": r_["team"], "action": r_["action"]})
                     st.session_state.holding = {"detail": {"rows": held_rows}}
                     inp.overrides = inp.overrides.drop(index=undo).reset_index(drop=True)
@@ -644,3 +657,51 @@ def render():
                     st.session_state.resolve = True
                     st.session_state.flash = f"Undid {plural(len(undo), 'change')}. Schedule rebuilt."
                     st.rerun()
+
+
+def _season_break(e_team: str, team_names: list, start) -> None:
+    """Breaks (Dec 2026): teams taking time off (boys 15s-18s after a January tournament until about
+    May). No practices then, and the weeks don't count as missed. Saved in the Teams table's breaks."""
+    inp = S.inp
+    t = inp.teams.copy()
+    if "breaks" not in t.columns:
+        t["breaks"] = ""
+    t["breaks"] = t["breaks"].astype(object).fillna("")
+    name_of = t["team"].astype(str).str.strip()
+    cur = str(t.loc[name_of == e_team, "breaks"].iloc[0]).strip() if (name_of == e_team).any() else ""
+    st.caption("A stretch of days a team isn't practicing (a break, or the end of its season). It gets no "
+               "practices then, and those weeks don't count as missing practices. Published dates stay "
+               "as they are."
+               + (f" {e_team} now: **{cur}**." if cur else f" {e_team} has no breaks."))
+    who = st.multiselect("Teams", team_names, default=[e_team], key=f"br_who_{e_team}",
+                         help="Pick every team taking the same break (say all the boys 15s-18s).")
+    b_from = st.date_input("First day off", value=start, format="MM/DD/YYYY", key=f"br_from_{e_team}")
+    open_end = st.checkbox("Until further notice", value=True, key=f"br_open_{e_team}",
+                           help="Leave on when the return date isn't set yet; add it later.")
+    b_to = None if open_end else st.date_input("Last day off", value=b_from, min_value=b_from,
+                                               format="MM/DD/YYYY", key=f"br_to_{e_team}")
+    token = f"from {b_from:%m/%d/%Y}" if b_to is None else f"{b_from:%m/%d/%Y}-{b_to:%m/%d/%Y}"
+    c1, c2 = st.columns(2)
+    add = c1.button("Add break", type="primary", width="stretch", disabled=not who, key=f"br_add_{e_team}")
+    clear = c2.button("Clear breaks", width="stretch", disabled=not who, key=f"br_clr_{e_team}",
+                      help="Removes every break for the teams picked (they're back to practicing).")
+    if not (add or clear):
+        return
+    for n in who:
+        rows = name_of == n
+        if add:
+            old = str(t.loc[rows, "breaks"].iloc[0]).strip() if rows.any() else ""
+            year = b_from.year
+            # A new open-ended break replaces an old open-ended one (the return date was still unknown).
+            kept = [] if not old else [x.strip() for x in old.split(";") if x.strip()
+                                       and not (b_to is None and any(e is None for _, e in parse_breaks(x, year)))]
+            t.loc[rows, "breaks"] = "; ".join(kept + [token])
+        else:
+            t.loc[rows, "breaks"] = ""
+    inp.teams = t
+    st.session_state.locals_ver = st.session_state.get("locals_ver", 0) + 1
+    st.session_state.resolve = True
+    when = f"from {b_from:%b %-d}" + (f" to {b_to:%b %-d}" if b_to else " until further notice")
+    st.session_state.flash = ((f"{plural(len(who), 'team')} on a break {when}." if add
+                               else f"Breaks cleared for {plural(len(who), 'team')}.") + " Schedule rebuilt.")
+    st.rerun()

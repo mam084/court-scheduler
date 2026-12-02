@@ -3,7 +3,7 @@
 The one up-to-date list of the club's scheduling rules, as the app runs them now.
 Earlier decisions that were later changed are left out; see "Changed along the way"
 at the bottom for the reversals people may still remember.
-Last checked against the code: **Nov 20, 2026**.
+Last checked against the code: **Dec 2, 2026**.
 
 When the club changes a rule, update this file in the same commit as the code.
 The numbers live in `scheduler/config.py` (`WEIGHTS`, court ranks) and the hard
@@ -51,7 +51,9 @@ below it, so breaking one higher rule outweighs breaking several lower ones.
   would otherwise miss the practice.
 - **Practices per day and week:** at most one practice per team per day, and
   two per week. A hand-placed extra practice can go past both limits.
-- **No practices before a team's season start date.**
+- **No practices before a team's season start date, or during a team's break**
+  (Edit practices → *Season break*, like the boys 15s–18s from Jan 19 until
+  about the end of May). Those weeks don't count as missed practices.
 - **Weekends:** only open weekend dates and blocks, and only the weekend options
   a team allows.
 - **Published dates are locked.** Nothing moves a practice on published dates
@@ -60,6 +62,12 @@ below it, so breaking one higher rule outweighs breaking several lower ones.
 
 ## Preferences, most important first
 
+0. **A team's every-week practice comes first** (Edit practices → *Set usual
+   days* → *Every week, no matter what*; for example 14-Ari, Thursdays at 5:30).
+   It's kept every week ahead of every preference below, so other teams move
+   around it. Only hard rules stop it (a tournament or
+   the day before one, a closure, a girls head coach's no-date), and those
+   weeks are flagged.
 1. **Every team gets its practices** (2 a week, or whatever its practices-per-week
    says). Losing a team's second practice of a week costs 4× more than losing
    its first, so shortfalls get spread across teams instead of one team losing
