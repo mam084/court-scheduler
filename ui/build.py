@@ -245,5 +245,9 @@ def run():
     result = st.session_state.get("result")
     if result is not None and st.session_state.get("result_period") != (start, end):
         result = None  # dates changed since the last run
+    if result is not None and not published:
+        from ui.dates import drafts_hidden
+        if drafts_hidden():
+            result = None  # a draft: coaches see only published dates (Dec 2026)
     S.update(inp=inp, start=start, end=end, time_limit=time_limit, makeup=makeup, keep_prev=keep_prev,
              published=published, result=result)

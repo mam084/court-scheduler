@@ -192,6 +192,12 @@ and privates.
 
 ## Published dates, edits and requests
 
+- **Coaches see only published dates.** Dates that are built but not published
+  are a draft only scheduling admins see: rebuild and tweak them freely. Coaches
+  see just the programs, tournaments and open days there, with "Not published
+  yet". Drafts never go to Google Calendar. After publishing, hand edits and
+  approved requests show up for coaches right away (no republishing) and reach
+  Google Calendar at the evening update.
 - **Publishing locks those dates.** Program changes, preference changes and
   rebuilds never move a practice that's already on a published date. The only
   way to re-plan published dates is **Rebuild these dates**, which asks for
