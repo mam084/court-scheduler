@@ -24,7 +24,9 @@ def render():
                  "start_date = first day the team can practice. weekend_only limits weekends to listed options "
                  "(`11/1 AM; 11/8 3PM`); weekend_pref is a soft preference (`AM`, `Sat AM; Sun PM`). "
                  "late_ok = Yes lets a 14s-and-under team practice at 7:20 (avoided unless needed). "
-                 "practices = practices a week (blank = 2).",
+                 "practices = practices a week (blank = 2). "
+                 "breaks = days off, like `1/19-5/31`, or `from 1/19` until further notice (easier: Edit "
+                 "practices → Season break).",
         "Availability": "One row per rule. who = team or coach. type = No (hard) or Not preferred. "
                         "days like `Mon` / `Weekdays`, dates like `11/10-11/16`, times like `5:30` or `3:45` "
                         "(blank = any).",
@@ -44,7 +46,8 @@ def render():
                      "(date + time, optional court), Extra (same, on top of the week's practices), "
                      "Makeup (a date: one more practice that week, the scheduler picks when), "
                      "Remove (date, optional time; a makeup is found), Cancel (no makeup) "
-                     "or Usual (weekdays + time, optional court).",
+                     "Usual (weekdays + time, optional court) or Always (same, kept every week ahead of every "
+                     "preference).",
         "Calendars": "Google Calendar links (easier: the Publish tab). kind = Team, Club or Program; name = the "
                      "team / club / program; calendar_id = the calendar's ID from its Google Calendar settings.",
         "Privates": "1-hour private lessons (easier: the Privates tab). time = start, like 4:00 PM. court = P "

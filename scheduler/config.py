@@ -415,6 +415,9 @@ WEIGHTS = {
     # 1. Every team gets its practices. Per missed practice, x team priority;
     #    losing a team's 2nd practice of a week costs 4x more, so shortfalls
     #    get spread.
+    # 0. A team's fixed weekly practice ("Always", Dec 2026): every week it can, ahead of everything
+    #    soft, so other teams (even one short a practice) move around it. Hard rules still win.
+    "always_slot": 1000000,
     "missed_practice": 150000,
     # A team's 3rd (4th...) practice of a week, for teams that asked for more
     # than 2: given whenever there's room without breaking rules 2-6.

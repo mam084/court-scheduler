@@ -101,6 +101,8 @@ def _why_gone(team, d: date, slot: str, data: CleanInput, start: date, end: date
         return "team no longer on the Teams sheet"
     if team.start and d < team.start:
         return f"season now starts {team.start:%-m/%-d}"
+    if team.on_break(d):
+        return team.off_reason(d).replace("the team is", "now")
     for tn in data.tournaments:
         if not tn.covers(d):
             continue

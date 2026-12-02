@@ -2906,3 +2906,46 @@ def test_calendar_shows_privates():
     assert "4:00</span> Private · Bea · Ct P" in cal
     assert "Private · Al · Ct 3" in cal    # a Saturday that's otherwise empty still shows it
     assert "Private ·" not in month_calendar_html(r.assignments, *NOV, weekend_dates=r.weekend_dates)
+
+
+def test_always_keeps_a_fixed_weekly_practice():
+    """Dec 2026: 14-Ari every Thursday at 5:30, even with every other 14s team asking for it too."""
+    teams = [{"team": "14-Ari", "age": 14}] + [{"team": f"14-T{i}", "age": 14} for i in range(8)]
+    wish = [{"team": f"14-T{i}", "choice": 1, "days": "Thu", "times": "5:30"} for i in range(8)]
+    inp = _inp(teams, [{"who": "14-Ari", "type": "Not preferred", "days": "Thu"}], wish)
+    inp = _with_overrides(inp, [{"team": "14-Ari", "action": "Always", "days": "Thu", "time": "5:30"}])
+    r = solve(inp, *NOV, time_limit_s=20)
+    _check_hard_rules(inp, r)
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "14-Ari")]
+    thursdays = [date(2026, 11, d) for d in (5, 12, 19, 26)]
+    held = set(zip(pr["date"], pr["slot"]))
+    assert all((d, "5:30") in held for d in thursdays)
+    assert r.shortfalls[r.shortfalls["team"] == "14-Ari"].empty      # still gets its second practice
+    assert not r.issues["issue"].astype(str).str.contains("every-week").any()
+
+
+def test_always_flags_a_week_it_cant_happen():
+    teams = [{"team": "14-Ari", "age": 14, "club": "Girls"}, {"team": "14-B", "age": 14}, {"team": "14-C", "age": 14}]
+    inp = _inp(teams, [{"who": "Ari", "type": "No", "dates": "11/12/2026"}])
+    inp = _with_overrides(inp, [{"team": "14-Ari", "action": "Always", "days": "Thu", "time": "5:30"}])
+    r = solve(inp, *NOV, time_limit_s=15)
+    iss = r.issues[r.issues["issue"].astype(str).str.contains("every-week")]
+    assert list(iss["team"]) == ["14-Ari"] and "11/12" in iss["issue"].iloc[0]
+
+
+def test_season_break_no_practices_and_nothing_missed():
+    """Dec 2026: boys 15s-18s off after a January tournament until about May."""
+    teams = [{"team": f"{a} Black", "age": a, "club": "Boys", "head_coach": f"C{a}", "breaks": "from 11/16/2026"}
+             for a in (15, 16)] + \
+            [{"team": "16 Green", "age": 16, "club": "Boys", "head_coach": "Gus", "breaks": "11/16/2026-11/21/2026"}] + \
+            [{"team": f"16-G{i}", "age": 16, "club": "Girls"} for i in range(3)]
+    r = solve(_inp(teams), *NOV, time_limit_s=20)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    for n in ("15 Black", "16 Black"):
+        mine = pr[pr["name"] == n]
+        assert len(mine) and (mine["date"] < date(2026, 11, 16)).all(), n
+        assert r.shortfalls[r.shortfalls["team"] == n].empty, n
+    green = pr[pr["name"] == "16 Green"]
+    assert not green["date"].between(date(2026, 11, 16), date(2026, 11, 21)).any()
+    assert (green["date"] > date(2026, 11, 21)).any()                 # back after the break
+    assert r.shortfalls[r.shortfalls["team"] == "16 Green"].empty

@@ -390,7 +390,7 @@ def solve(
         team = teams[t]
         for d in open_dates:
             # not started yet, or away at a travel tournament
-            off_day = bool(team.start and d < team.start) or d in away[team.name] or d in after_days[team.name]
+            off_day = team.off_season(d) or d in away[team.name] or d in after_days[team.name]
             for s in slots_on(d):
                 if (t, d, s) in pinned:
                     y[t, d, s] = m.NewBoolVar(f"y_{t}_{d}_{s}")
@@ -584,7 +584,7 @@ def solve(
     # Share of the period's weekdays each team is actually playing (season
     # start dates), used to weigh the weekly template.
     weekday_dates = [d for d in open_dates if d.weekday() < 5 and d not in data.weekends]
-    active_frac = {t: (sum(1 for d in weekday_dates if not teams[t].start or d >= teams[t].start)
+    active_frac = {t: (sum(1 for d in weekday_dates if not teams[t].off_season(d))
                        / len(weekday_dates)) if weekday_dates else 1.0
                    for t in T}
 
@@ -750,11 +750,11 @@ def solve(
             week_goal = week_target(ws, team.per_week) + mk
             if not week_goal:
                 continue
-            if team.start and team.start > ws + timedelta(days=6):
-                continue
-            # A team whose season starts mid-week still gets the full two
+            if all(team.off_season(d) for d in wdates):
+                continue  # not started yet, or on a break (Dec 2026): nothing to miss
+            # A team whose season starts (or break begins) mid-week still gets the full two
             # practices, as long as at least two open days are left that week.
-            days_left = sum(1 for d in wdates if not team.start or d >= team.start)
+            days_left = sum(1 for d in wdates if not team.off_season(d))
             start_cap = min(team.per_week + mk, days_left)
             if not any((t, d, s) in y for d in wdates for s in slots_on(d)):
                 if start_cap:
@@ -785,7 +785,7 @@ def solve(
             short_vars[t, ws] = (terms, target)
 
         for d in open_dates:
-            if d.weekday() >= 5 or d in data.weekends or (team.start and d < team.start):
+            if d.weekday() >= 5 or d in data.weekends or team.off_season(d):
                 continue  # weekends and block days (breaks) aren't part of the usual week
             wd = DAYS[d.weekday()]
             for s in WEEKDAY_KEYS:
@@ -856,6 +856,21 @@ def solve(
                 m.Add(u >= v)
             used.append(u)
         obj.append(WEIGHTS["split_timeslot"] * sum(used))
+
+    # A fixed weekly practice (Dec 2026, "Always" on the Edit practices tab: 14-Ari every Thursday at
+    # 5:30): the team practices then every week it can. Ahead of everything but the hard rules (a
+    # head coach's girls no-date, a tournament, a closure, ages and times), so other teams move
+    # around it. Soft only so the model can't become impossible; one that can't happen is flagged.
+    for name, entries in data.always.items():
+        if name not in idx:
+            continue
+        t = idx[name]
+        for d in open_dates:
+            if d.weekday() >= 5 or d in data.weekends or teams[t].off_season(d) or d in rest_days[name]:
+                continue
+            for wd, s in entries:
+                if DAYS[d.weekday()] == wd and (t, d, s) in y and (t, d, s) not in pinned:
+                    obj.append(-WEIGHTS["always_slot"] * y[t, d, s])
 
     # Coach gaps (Nov 2026): a coach with something early (a 3:45 team or a 3:30/3:45/4:30
     # program) and something at 7:20, with nothing at 5:30 in between, waits around for two
@@ -1272,7 +1287,7 @@ def solve(
         team = teams[t]
         opts = []
         for d in weeks.get(ws, []):
-            if (t, d) in on_day_ or (team.start and d < team.start) or d in away[team.name] \
+            if (t, d) in on_day_ or team.off_season(d) or d in away[team.name] \
                     or d in after_days[team.name]:
                 continue
             for s in slots_on(d):
@@ -1357,6 +1372,34 @@ def solve(
                       (f"{c['coach']} coaches {', '.join(c['teams'])} at {c['travel']} and "
                        f"{', '.join(c['teams2'])} at {c['travel2']} at the same time")}]), issues],
             ignore_index=True)
+    # A fixed weekly practice that didn't happen some week (Dec 2026): say which and why.
+    held = set()
+    if len(assignments):
+        pr_ = assignments[assignments["kind"] == "Practice"]
+        held = set(zip(pr_["name"], pr_["date"], pr_["slot"]))
+    fixed_rows = []
+    for name, entries in data.always.items():
+        if name not in idx:
+            continue
+        team = teams[idx[name]]
+        for d in open_dates:
+            if d.weekday() >= 5 or d in data.weekends or team.off_season(d) or d in away[name] \
+                    or d in after_days[name]:
+                continue
+            for wd, s in entries:
+                if DAYS[d.weekday()] != wd or (name, d, s) in held:
+                    continue
+                if d in rest_days[name]:
+                    why_ = f"the day before {rest_days[name][d][0].name}"
+                elif (idx[name], d, s) not in y:
+                    why_ = "a no-date, a closed court or a coach who's busy then"
+                else:
+                    why_ = "there was no way to fit it without breaking a hard rule"
+                fixed_rows.append({"severity": "High", "team": name, "week_of": week_start(d),
+                                   "issue": f"Not at its every-week {wd} {s}: {d:%a %-m/%-d}",
+                                   "detail": f"{name} always practices {wd} at {s}; not this week: {why_}"})
+    if fixed_rows:
+        issues = pd.concat([pd.DataFrame(fixed_rows), issues], ignore_index=True)
     warnings = list(data.warnings) + [n["text"] for n in restore_notes if not n["kept"]]
     assignments = with_hours(assignments, data.hours)  # practices with their own start and end
     return ScheduleResult(status_name, assignments, pattern, issues, metrics, warnings, start, end,
@@ -1454,8 +1497,8 @@ def _restore_pins(restore, pinned, teams, idx, data, start, end, slots_on, court
             why = []
             if not team.allowed(s):
                 why.append(f"{team.age}s don't normally use {s}")
-            if team.start and d < team.start:
-                why.append(f"the team's season starts {team.start:%-m/%-d}")
+            if team.off_season(d):
+                why.append(team.off_reason(d))
             if d in away[name]:
                 why.append("the team is at a tournament")
             if any(rr.kind == "no" and rr.matches(d, s) for rr in rules_for[name]):
@@ -1752,7 +1795,7 @@ def _issues(data, teams, solver, short_vars, off_vars, consec_vars, asst_conflic
         reasons = []
         for wd, sl in sorted(usual[t], key=lambda k: WEEKDAYS.index(k[0])):
             d = day_in_week(ws, wd)
-            if team.start and d < team.start:
+            if team.off_season(d):
                 continue
             if d in data.closures:
                 reasons.append(f"usual {wd} {sl} falls on {data.closures[d] or 'a closure'} ({d:%-m/%-d})")
