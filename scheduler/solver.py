@@ -215,6 +215,26 @@ def solve(
     for d in open_dates:
         weeks[week_start(d)].append(d)
 
+    # Tough weeks (Dec 2026): one less practice in a week (lighter), made up the week before or after.
+    # "Either": the scheduler picks whichever of the two weeks fits better (both can take one more, and
+    # together they take exactly one more). A makeup week outside these dates falls back to the other.
+    makeups_ = dict(data.makeups)
+    lighter_ = dict(getattr(data, "lighter", {}) or {})
+    either_pairs = []        # (team name, week before, week after): one more in one of them
+    either_bonus = defaultdict(int)
+    tough_notes = []
+    for (n, ws0), (wb, wa) in (getattr(data, "either", {}) or {}).items():
+        have = [w_ for w_ in (wb, wa) if w_ in weeks]
+        if len(have) == 2:
+            either_pairs.append((n, wb, wa))
+            either_bonus[n, wb] += 1
+            either_bonus[n, wa] += 1
+        elif have:
+            makeups_[(n, have[0])] = makeups_.get((n, have[0]), 0) + 1
+        else:
+            tough_notes.append(f"{n}: the practice taken off the week of {ws0:%b %-d} has no week next to it in "
+                               "these dates to be made up in")
+
     # Open weeks (school breaks): every open weekday that week runs in 2-hour
     # blocks. Nothing is scheduled automatically then; coaches add the
     # practices they want by hand (those are placed like any hand-placed one).
@@ -347,7 +367,8 @@ def solve(
         else:
             per_week[t, week_start(d)] += 1
     for (t, ws), n in per_week.items():
-        allowed = teams[t].per_week + data.makeups.get((teams[t].name, ws), 0)  # a makeup week has one more
+        allowed = (teams[t].per_week + makeups_.get((teams[t].name, ws), 0)  # a makeup week has one more
+                   + either_bonus[teams[t].name, ws])
         if n > allowed:
             problems.append(f"{teams[t].name}: {n} practices placed by hand in the week of {ws:%b %-d} (it has "
                             f"{allowed} that week); add the others as extra practices instead")
@@ -522,7 +543,10 @@ def solve(
                 ext = m.NewIntVar(0, min(cap // 2, len(vs) - cap), f"pair_{d}_{s}")
                 m.Add(sum(vs) <= cap + ext)
                 pair_vars[d, s] = ext
-                obj.append(WEIGHTS["pairing"] * ext)
+                # A tough week where the club allows it (Dec 2026): pairing is a fair way to make
+                # schedules nicer (cheaper than a back-to-back day), not just the last resort.
+                obj.append(WEIGHTS["pairing_allowed" if week_start(d) in getattr(data, "pair_weeks", set())
+                                   else "pairing"] * ext)
             # Court quality: the k-th team in a timeslot gets the k-th best open
             # court, so crowding a slot onto bad courts (Court 2) costs more
             # than moving a team to a time with a better court free.
@@ -578,8 +602,10 @@ def solve(
             elif len(free) > 1:
                 m.AddAtMostOne(free)
         for ws, wdates in weeks.items():
-            m.Add(sum(y_day(t, d) for d in wdates)
-                  <= teams[t].per_week + extras[t, ws] + data.makeups.get((teams[t].name, ws), 0))
+            cap_ = (teams[t].per_week + makeups_.get((teams[t].name, ws), 0) + either_bonus[teams[t].name, ws]
+                    - lighter_.get((teams[t].name, ws), 0))
+            cap_ = max(cap_, per_week[t, ws])  # practices placed by hand stay, even in a lighter week
+            m.Add(sum(y_day(t, d) for d in wdates) <= cap_ + extras[t, ws])
 
     # Share of the period's weekdays each team is actually playing (season
     # start dates), used to weigh the weekly template.
@@ -746,7 +772,7 @@ def solve(
     for t in T:
         team = teams[t]
         for ws, wdates in weeks.items():
-            mk = data.makeups.get((team.name, ws), 0)  # makeups that week: on top, as important as the rest
+            mk = makeups_.get((team.name, ws), 0)  # makeups that week: on top, as important as the rest
             week_goal = week_target(ws, team.per_week) + mk
             if not week_goal:
                 continue
@@ -762,7 +788,7 @@ def solve(
                 continue
             target = min(week_goal, start_cap)
             cancelled = sum(data.cancels.get((team.name, ws + timedelta(days=i)), 0) for i in range(7))
-            target = max(0, target - cancelled)
+            target = max(0, target - cancelled - lighter_.get((team.name, ws), 0))
             if target == 0:
                 continue
             w = WEIGHTS["missed_practice"] * team.priority
@@ -856,6 +882,23 @@ def solve(
                 m.Add(u >= v)
             used.append(u)
         obj.append(WEIGHTS["split_timeslot"] * sum(used))
+
+    # Tough weeks, "either" (Dec 2026): the practice taken off a week is made up in the week before or
+    # the week after, whichever fits better: together they need one more than usual, as important as
+    # any missed practice.
+    either_short = {}
+    for n, wb, wa in either_pairs:
+        if n not in idx:
+            continue
+        t = idx[n]
+        tgt = sum(short_vars[t, w_][1] if (t, w_) in short_vars else 0 for w_ in (wb, wa)) + 1
+        got = sum(sum(y_day(t, d) for d in weeks[w_]) - extras[t, w_] for w_ in (wb, wa))
+        es = m.NewBoolVar(f"either_short_{t}_{wb}")
+        m.Add(got >= tgt - es)
+        # never a 3rd practice in both weeks
+        m.Add(got <= sum(teams[t].per_week + makeups_.get((n, w_), 0) for w_ in (wb, wa)) + 1)
+        obj.append(WEIGHTS["missed_practice"] * teams[t].priority * es)
+        either_short[n, wb, wa] = es
 
     # A fixed weekly practice (Dec 2026, "Always" on the Edit practices tab: 14-Ari every Thursday at
     # 5:30): the team practices then every week it can. Ahead of everything but the hard rules (a
@@ -1398,9 +1441,16 @@ def solve(
                 fixed_rows.append({"severity": "High", "team": name, "week_of": week_start(d),
                                    "issue": f"Not at its every-week {wd} {s}: {d:%a %-m/%-d}",
                                    "detail": f"{name} always practices {wd} at {s}; not this week: {why_}"})
+    # A tough week's practice that couldn't be made up next to it (Dec 2026).
+    for (n, wb, wa), es in either_short.items():
+        if solver.Value(es):
+            fixed_rows.append({"severity": "High", "team": n, "week_of": wb + timedelta(days=7),
+                               "issue": "Lighter week not made up",
+                               "detail": f"{n} had one less practice the week of {wb + timedelta(days=7):%b %-d}, "
+                                         f"and there was no room for it the week of {wb:%b %-d} or {wa:%b %-d}"})
     if fixed_rows:
         issues = pd.concat([pd.DataFrame(fixed_rows), issues], ignore_index=True)
-    warnings = list(data.warnings) + [n["text"] for n in restore_notes if not n["kept"]]
+    warnings = list(data.warnings) + tough_notes + [n["text"] for n in restore_notes if not n["kept"]]
     assignments = with_hours(assignments, data.hours)  # practices with their own start and end
     return ScheduleResult(status_name, assignments, pattern, issues, metrics, warnings, start, end,
                           shown_weekends, data.tournaments, practice_counts, broken_rows, openings)

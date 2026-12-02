@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from scheduler.config import ALL_COURTS, COURTS, court_name
-from scheduler.data import blank, clock_label, parse_clock, parse_courts, parse_list, parse_names, to_date
+from scheduler.data import COLUMNS, blank, clock_label, parse_clock, parse_courts, parse_list, parse_names, to_date
 from ui import dates
 from ui.common import plural
 from ui.flags import flags_panel
@@ -166,6 +166,8 @@ def render():
             st.session_state.flash += " " + dates.rebuild_for([(before, inp.tournaments, ("start_date", "end_date"))])
             st.rerun()
 
+    _tough_weeks(clubs, ages_all, [t.name for t in team_list])
+
     st.subheader("Tournaments")
     flags_panel("tournament", key="flags_tourn", expanded=True)
     if inp.tournaments.empty:
@@ -187,4 +189,85 @@ def render():
             st.session_state.locals_ver = st.session_state.get("locals_ver", 0) + 1
             st.session_state.flash = (f"Removed {plural(len(drop_t), 'tournament')}. "
                                       + dates.rebuild_for([(before, inp.tournaments, ("start_date", "end_date"))]))
+            st.rerun()
+
+
+_HOW = {"after": "Made up the week after", "before": "Made up the week before",
+        "either": "Made up the week before or after, whichever fits"}
+
+
+def _span(weeks: list) -> pd.DataFrame:
+    """The dates a tough week touches, for rebuilding: the week before through the week after."""
+    return pd.DataFrame([{"week": f"{w - pd.Timedelta(days=7):%m/%d/%Y}-{w + pd.Timedelta(days=13):%m/%d/%Y}"}
+                         for w in weeks])
+
+
+def _tough_weeks(clubs: list, ages_all: list, team_names: list):
+    """Tough weeks (Dec 2026): a week right after a big tournament, say. The teams picked get one less
+    practice that week, made up next to it, and/or 3 teams can share 2 courts that week."""
+    inp = S.inp
+    st.subheader("Tough weeks")
+    st.caption("For a week that's hard to fit, like the one right after a big tournament. Pick the teams it's "
+               "for, then let them have **one less practice** that week, made up the week before or after, "
+               "and/or **allow 3 teams on 2 courts** that week. 3 teams on 2 courts is then used to avoid "
+               "back-to-back days and weekend practices, not only as a last resort. The dates rebuild with it.")
+    tw = getattr(inp, "tough_weeks", None)
+    tw = tw.dropna(how="all") if isinstance(tw, pd.DataFrame) else pd.DataFrame(columns=COLUMNS["ToughWeeks"])
+    _v = st.session_state.get("locals_ver", 0)
+    with st.container(border=True):
+        c1, c2, c3 = st.columns([1, 1, 1])
+        wk = c1.date_input("Week of", value=S.start, format="MM/DD/YYYY", key=f"tw_wk_{_v}",
+                           help="Any day in the week (Sunday-Saturday).")
+        club = c2.selectbox("Club", ["Any"] + clubs, key=f"tw_club_{_v}")
+        ages = c3.multiselect("Ages", ages_all, key=f"tw_ages_{_v}", placeholder="Any age")
+        teams = st.multiselect("Or pick teams", team_names, key=f"tw_teams_{_v}",
+                               help="Overrides club and ages when any are picked.")
+        lighter = st.checkbox("One less practice that week", key=f"tw_light_{_v}")
+        how = st.radio("Make it up", list(_HOW), format_func=_HOW.get, index=2, key=f"tw_how_{_v}",
+                       horizontal=True, disabled=not lighter)
+        pairing = st.checkbox("Allow 3 teams on 2 courts that week", key=f"tw_pair_{_v}",
+                              help="For every team that week. Pairs teams to avoid back-to-back days or weekend "
+                                   "practices; it's never used just to land on a preferred time.")
+        ws = wk - pd.Timedelta(days=(wk.weekday() + 1) % 7)
+        if st.button("Add tough week", type="primary", width="stretch", key=f"tw_go_{_v}",
+                     disabled=not (lighter or pairing)):
+            age_txt = ""
+            if ages:
+                a_ = sorted(ages)
+                age_txt = (f"{a_[0]}-{a_[-1]}" if a_ == list(range(a_[0], a_[-1] + 1)) and len(a_) > 1
+                           else ", ".join(map(str, a_)))
+            row = {"week": f"{ws:%m/%d/%Y}", "club": "" if club == "Any" or teams else club,
+                   "ages": "" if teams else age_txt, "teams": "; ".join(teams),
+                   "lighter": how if lighter else "", "pairing": "Yes" if pairing else "", "note": ""}
+            before = tw.copy()
+            inp.tough_weeks = pd.concat([tw, pd.DataFrame([row], columns=COLUMNS["ToughWeeks"])],
+                                        ignore_index=True).astype(object)
+            st.session_state.locals_ver = _v + 1
+            span = _span([ws])
+            st.session_state.flash = (f"Added the tough week of {ws:%b %-d}. "
+                                      + dates.rebuild_for([(span.iloc[:0], span, ("week",))]))
+            st.rerun()
+    if not tw.empty:
+        view = tw.fillna("").astype(str).copy()
+
+        def _who(r):
+            return r["teams"] or (" ".join(x for x in (r["club"], r["ages"] and f"{r['ages']}s") if x) or "Everyone")
+        view["Teams"] = [_who(r) for _, r in view.iterrows()]
+        view["One less practice"] = [_HOW.get(x, "") for x in view["lighter"]]
+        view["3 on 2 courts"] = ["Yes" if str(x).lower().startswith("y") else "" for x in view["pairing"]]
+        labs = [f"Week of {r['week']} · {_who(r)}" for _, r in view.iterrows()]
+        labs = [lab if labs.count(lab) == 1 else f"{lab} (#{i + 1})" for i, lab in enumerate(labs)]
+        st.dataframe(view.rename(columns={"week": "Week of"})[["Week of", "Teams", "One less practice",
+                                                               "3 on 2 courts"]],
+                     hide_index=True, width="stretch")
+        c1, c2 = st.columns([3, 1])
+        drop = c1.multiselect("Remove tough weeks", labs, placeholder="Choose ones to remove", key=f"tw_drop_{_v}")
+        if c2.button("Remove", disabled=not drop, width="stretch", key=f"tw_rm_{_v}"):
+            before = tw.copy()
+            inp.tough_weeks = tw.iloc[[i for i, lab in enumerate(labs) if lab not in drop]].reset_index(drop=True)
+            st.session_state.locals_ver = _v + 1
+            gone = before.iloc[[i for i, lab in enumerate(labs) if lab in drop]]
+            span = _span([to_date(w_, S.start.year) for w_ in gone["week"]])
+            st.session_state.flash = (f"Removed {plural(len(drop), 'tough week')}. "
+                                      + dates.rebuild_for([(span.iloc[:0], span, ("week",))]))
             st.rerun()

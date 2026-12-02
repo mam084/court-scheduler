@@ -2949,3 +2949,60 @@ def test_season_break_no_practices_and_nothing_missed():
     assert not green["date"].between(date(2026, 11, 16), date(2026, 11, 21)).any()
     assert (green["date"] > date(2026, 11, 21)).any()                 # back after the break
     assert r.shortfalls[r.shortfalls["team"] == "16 Green"].empty
+
+
+def _tough(inp, rows):
+    df = pd.DataFrame(rows)
+    for c in COLUMNS["ToughWeeks"]:
+        if c not in df:
+            df[c] = ""
+    inp.tough_weeks = df[COLUMNS["ToughWeeks"]]
+    return inp
+
+
+def _tough_per_week(r, team):
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == team)]
+    return pr.groupby(pr["date"].map(week_start)).size().to_dict()
+
+
+@pytest.mark.parametrize("how", ["after", "before", "either"])
+def test_tough_week_one_less_made_up_next_to_it(how):
+    """Dec 2026: girls 15s-17s one practice short the week after a big tournament, made up next to it."""
+    teams = [{"team": f"{a}-G{a}", "age": a, "club": "Girls", "head_coach": f"G{a}"} for a in (15, 16, 17)] + \
+            [{"team": "16 Black", "age": 16, "club": "Boys", "head_coach": "B16"}]
+    inp = _tough(_inp(teams), [{"week": "11/10/2026", "club": "Girls", "ages": "15-17", "lighter": how}])
+    r = solve(inp, *NOV, time_limit_s=20)   # (a makeup week has 3, so not _check_hard_rules' 2-a-week)
+    w8, w1, w15 = date(2026, 11, 8), date(2026, 11, 1), date(2026, 11, 15)
+    for a in (15, 16, 17):
+        pw = _tough_per_week(r, f"{a}-G{a}")
+        assert pw.get(w8) == 1, pw
+        if how == "after":
+            assert pw.get(w15) == 3 and pw.get(w1) == 2, pw
+        elif how == "before":
+            assert pw.get(w1) == 3 and pw.get(w15) == 2, pw
+        else:
+            assert pw.get(w1, 0) + pw.get(w15, 0) == 5, pw
+        assert r.shortfalls[r.shortfalls["team"] == f"{a}-G{a}"].empty
+    assert _tough_per_week(r, "16 Black").get(w8) == 2                         # not in the tough week's teams
+
+
+def test_tough_week_pairing_avoids_back_to_backs():
+    """Only Tue-Thu open for 15 older teams: Tue+Thu for everyone needs 30 courts of 28, so two teams
+    go back to back, unless the club allows 3 teams on 2 courts that week."""
+    teams = [{"team": f"16-T{i}", "age": 16, "head_coach": f"C{i}"} for i in range(15)]
+    nod = [{"who": f"16-T{i}", "type": "No", "dates": "11/16/2026; 11/20/2026"} for i in range(15)]
+
+    def b2b(r):
+        pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["date"].map(week_start)
+                                                                    == date(2026, 11, 15))]
+        n = 0
+        for _, g in pr.groupby("name"):
+            ds = sorted(g["date"])
+            n += sum((b - a).days == 1 for a, b in zip(ds, ds[1:]))
+        return n
+    r0 = solve(_inp(teams, nod), *NOV, time_limit_s=20)
+    assert b2b(r0) >= 2 and r0.metrics["paired_slots"] == 0
+    inp = _tough(_inp(teams, nod), [{"week": "11/15/2026", "pairing": "Yes"}])
+    r1 = solve(inp, *NOV, time_limit_s=20)
+    assert b2b(r1) == 0 and r1.metrics["paired_slots"] >= 1
+    assert r1.shortfalls.empty

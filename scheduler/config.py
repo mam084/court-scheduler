@@ -459,6 +459,11 @@ WEIGHTS = {
     #    next to a tournament, weekends and subs all come first (this costs
     #    more than all of them together), and it's never used for a 3rd practice.
     "pairing": 120000,
+    # Pairing in a tough week where the club allows it (Dec 2026): a fair way to make schedules nicer.
+    #    Just under a weekday back-to-back ("consecutive_days"), so it's used to avoid back-to-back days,
+    #    Thu/Fri, Fri/Sat and weekend practices, but above every day and time preference put together
+    #    (~1,800), so teams aren't paired just to land on a time they like.
+    "pairing_allowed": 2000,
     # 7. Weekday before weekend: a weekend practice only when the weekdays
     #    can't take it (two weekday practices, even doubled up, win). More than
     #    every preference below put together (a weekday the team didn't ask

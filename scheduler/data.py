@@ -19,6 +19,10 @@ Wishlist      team, choice, days, times, note
 Locals        program, side (Girls/Boys), days, time, courts, coaches, on_site, dates,
               skip (single dates it doesn't run, e.g. "11/12; 11/26"). A one-off
               extra session is its own row with that one date.
+ToughWeeks    week (any day in it), club, ages, teams, lighter (after / before /
+              either: one less practice that week for the matching teams, made up the
+              week after, before, or whichever fits), pairing (Yes: 3 teams on 2 courts
+              allowed that week to make schedules nicer), note (Dec 2026)
 Weekends      date, open, courts, group, required, note
 Closures      date, reason
 Coaches       coach, email, phone, note (roster: anyone not on a team yet,
@@ -115,12 +119,15 @@ COLUMNS = {
     # Notes written on days (Nov 30, 2026), like "PUSD no school" or "PUSD spring break" for a week:
     # shown on the court view, calendar and printouts; they don't change the schedule.
     "DayNotes": ["date", "note"],
+    # Tough weeks (Dec 2026): a week right after a big tournament, say. The teams it covers (club + ages,
+    # or listed teams) get one less practice that week, made up next to it; and/or pairing is allowed.
+    "ToughWeeks": ["week", "club", "ages", "teams", "lighter", "pairing", "note"],
 }
 ATTRS = {"Teams": "teams", "Availability": "availability", "Wishlist": "wishlist",
          "Locals": "locals", "Weekends": "weekends", "Closures": "closures", "Tournaments": "tournaments",
          "Coaches": "coaches", "Overrides": "overrides", "Privates": "privates",
          "Calendars": "calendars", "Resolved": "resolved", "Hours": "hours",
-         "DayNotes": "day_notes"}
+         "DayNotes": "day_notes", "ToughWeeks": "tough_weeks"}
 
 
 def empty(sheet: str) -> pd.DataFrame:
@@ -162,6 +169,7 @@ class ScheduleInput:
     resolved: pd.DataFrame = field(default_factory=lambda: empty("Resolved"))
     hours: pd.DataFrame = field(default_factory=lambda: empty("Hours"))
     day_notes: pd.DataFrame = field(default_factory=lambda: empty("DayNotes"))
+    tough_weeks: pd.DataFrame = field(default_factory=lambda: empty("ToughWeeks"))
     # Weekends not on the Open days list are open (the club's rule). False: only listed ones are
     # (kept for tests written around a closed-unless-listed weekend).
     weekends_open: bool = True
@@ -240,8 +248,8 @@ class ScheduleInput:
 # Tables that belong to the club rather than to one spreadsheet: importing a
 # spreadsheet keeps them, and a new schedule starts with them.
 KEPT_TABLES = {"Locals": "locals", "Tournaments": "tournaments", "Privates": "privates", "Calendars": "calendars",
-               "Resolved": "resolved", "Hours": "hours", "DayNotes": "day_notes"}
-_KEPT_LABEL = {"DayNotes": "day notes", "Locals": "programs", "Tournaments": "tournaments", "Privates": "privates",
+               "Resolved": "resolved", "Hours": "hours", "DayNotes": "day_notes", "ToughWeeks": "tough_weeks"}
+_KEPT_LABEL = {"ToughWeeks": "tough weeks", "DayNotes": "day notes", "Locals": "programs", "Tournaments": "tournaments", "Privates": "privates",
                "Calendars": "calendar links", "Resolved": "resolved flags", "Hours": "practice hours"}
 
 
@@ -1489,6 +1497,10 @@ class CleanInput:
     hand_weeks: set = field(default_factory=set)             # week's Sunday -> only hand-placed practices that week
     hours: dict = field(default_factory=dict)                # (team, date, slot) -> hours.Hours (own start/end)
     always: dict = field(default_factory=dict)               # team -> [(weekday, slot)]: every week it can (Dec 2026)
+    # Tough weeks (Dec 2026)
+    lighter: dict = field(default_factory=dict)              # (team, week's Sunday) -> one less practice that week
+    either: dict = field(default_factory=dict)               # (team, light week) -> (week before, week after)
+    pair_weeks: set = field(default_factory=set)             # weeks' Sundays where pairing is allowed
 
     @property
     def coaches(self) -> list[str]:
@@ -1927,10 +1939,50 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
     if errors:
         raise ValueError("Please fix these in the input:\n- " + "\n- ".join(errors))
 
+    # ---- tough weeks (Dec 2026) ----------------------------------------------
+    lighter, either, pair_weeks = {}, {}, set()
+    team_names_ = {t.name for t in teams}
+    for i, r in getattr(inp, "tough_weeks", empty("ToughWeeks")).iterrows():
+        if blank(r.get("week")):
+            continue
+        row = f"Tough weeks row {i + 2}"
+        try:
+            d = to_date(r["week"], year)
+        except (ValueError, TypeError) as e:
+            errors.append(f"{row}: {e}")
+            continue
+        ws = d - timedelta(days=(d.weekday() + 1) % 7)  # its Sunday
+        if str(r.get("pairing", "") or "").strip().lower().startswith("y"):
+            pair_weeks.add(ws)
+        how = "" if blank(r.get("lighter")) else str(r["lighter"]).strip().lower()
+        if not how or how.startswith("n"):
+            continue
+        listed = parse_names(r.get("teams")) if not blank(r.get("teams")) else []
+        unknown = [x for x in listed if x not in team_names_]
+        if unknown:
+            warnings.append(f"{row}: {', '.join(unknown)} isn't a team")
+        club = "" if blank(r.get("club")) else str(r["club"]).strip()
+        ages = parse_ages(r.get("ages"), sorted({t.age for t in teams}))
+        who = [t.name for t in teams if t.name in listed] if listed else \
+            [t.name for t in teams if (not club or t.club.lower() == club.lower()) and (not ages or t.age in ages)]
+        if not who:
+            warnings.append(f"{row}: no teams match, so it changes nothing")
+        for n in who:
+            lighter[(n, ws)] = 1
+            before, after = ws - timedelta(days=7), ws + timedelta(days=7)
+            if how.startswith("b"):
+                makeups[(n, before)] = makeups.get((n, before), 0) + 1
+            elif how.startswith("a"):
+                makeups[(n, after)] = makeups.get((n, after), 0) + 1
+            else:  # either: whichever of the two fits better (the solver picks)
+                either[(n, ws)] = (before, after)
+    if errors:
+        raise ValueError("Please fix these in the input:\n- " + "\n- ".join(errors))
+
     from .hours import from_table
     return CleanInput(teams, rules, wishes, locals_, weekends, closures, warnings, tournaments, roster,
                       pins, cancels, usual, usual_court, makeups, hand_weeks,
-                      from_table(getattr(inp, "hours", None)), always)
+                      from_table(getattr(inp, "hours", None)), always, lighter, either, pair_weeks)
 
 
 def rename_team(inp: ScheduleInput, old: str, new: str) -> None:
