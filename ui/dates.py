@@ -35,6 +35,13 @@ def active_key() -> str:
     return period_key(st.session_state.range_start, st.session_state.range_end)
 
 
+def drafts_hidden() -> bool:
+    """Dec 2026: coaches see only published dates. Dates being worked on (built, not published yet)
+    are drafts only the scheduling admins see, so they can rebuild and tweak them without coaches
+    seeing every change. Once published, hand edits and approved requests show up right away."""
+    return not getattr(S, "CAN", False) if _has(S, "CAN") else True
+
+
 def _active_built() -> bool:
     r = st.session_state.get("result")
     return (r is not None and r.ok
@@ -48,10 +55,11 @@ def runs() -> list[tuple[str, date, date]]:
     out = []
     # Dates with published versions stay on the calendar even when their build is missing (a
     # restore or change that couldn't be scheduled): the page rebuilds them from their version.
-    if _active_built() or st.session_state.get("published"):
+    hide = drafts_hidden()
+    if st.session_state.get("published") or (_active_built() and not hide):
         out.append((active_key(), st.session_state.range_start, st.session_state.range_end))
     for k, ent in st.session_state.get("periods", {}).items():
-        if (ent.get("result") or ent.get("published")) and k != active_key():
+        if (ent.get("published") or (ent.get("result") and not hide)) and k != active_key():
             out.append((k, date.fromisoformat(ent["start"]), date.fromisoformat(ent["end"])))
     return sorted(out, key=lambda r: (r[1], r[2]))
 
@@ -189,14 +197,15 @@ def _built_parts() -> list[tuple]:
     """(start, end, assignments, open block days, practice counts) for every scheduled run;
     the one being worked on is its live build."""
     out = []
+    hide = drafts_hidden()
     r = st.session_state.get("result")
-    if r is not None and r.ok and _active_built():
+    if r is not None and r.ok and _active_built() and (st.session_state.get("published") or not hide):
         out.append((st.session_state.range_start, st.session_state.range_end, r.assignments,
                     list(r.weekend_dates), r.practice_counts))
     cache = st.session_state.setdefault("_season_cache", {})
     for k, ent in st.session_state.get("periods", {}).items():
         res = ent.get("result")
-        if not res or k == active_key():
+        if not res or k == active_key() or (hide and not ent.get("published")):
             continue
         sig = (k, id(res), len(res.get("assignments", [])))
         if sig not in cache:
@@ -332,11 +341,14 @@ def where_note(a: date, b: date, gaps: list[date]):
     rs = [r for r in runs() if r[1] <= b and a <= r[2]]
     bits = [range_label(s_, e_) + ("" if is_published(k) else " (not published)") for k, s_, e_ in rs]
     if gaps and not rs:
-        st.caption("**Not scheduled yet:** programs, tournaments and open days only."
-                   + (" Pick these dates under **Auto-schedule** in the sidebar to add practices." if S.CAN else ""))
+        st.caption(("**Not scheduled yet:** programs, tournaments and open days only."
+                    " Pick these dates under **Auto-schedule** in the sidebar to add practices.") if S.CAN else
+                   "**Not published yet:** programs, tournaments and open days only. Practices show up here "
+                   "once these dates are published.")
     elif gaps:
         st.caption(f"Scheduled with {' and '.join(bits)}. "
-                   f"{range_label(min(gaps), max(gaps))} isn't scheduled yet (programs only).")
+                   f"{range_label(min(gaps), max(gaps))} isn't "
+                   + ("scheduled" if S.CAN else "published") + " yet (programs only).")
     elif bits:
         st.caption(f"Scheduled with {' and '.join(bits)}.")
 

@@ -16,15 +16,18 @@ def db(tmp_path, monkeypatch):
     return Store(url)
 
 
-def _save(store, name, seed, pid=None):
+def _save(store, name, seed, pid=None, publish=False):
     """Saves a solved November as the club's schedule (or, with pid, as an
-    old saved schedule from before there was one)."""
+    old saved schedule from before there was one). publish: as a published version too
+    (coaches see only published dates, Dec 2026)."""
+    from scheduler.changes import snapshot
     from scheduler.storage import MAIN_ID
     inp = simulate(4, 2, 2, seed=seed, start=date(2026, 11, 1), end=date(2026, 11, 30))
     r = solve(inp, date(2026, 11, 1), date(2026, 11, 30), time_limit_s=10)
     pid = pid or MAIN_ID
     store.save(pid, name, make_payload(inp, date(2026, 11, 1), date(2026, 11, 30),
-                                       {"time_limit": 10, "makeup": True}, r))
+                                       {"time_limit": 10, "makeup": True}, r,
+                                       [snapshot(r, "Published")] if publish else None))
     return pid
 
 
@@ -443,7 +446,7 @@ def _head_of_first_team(db, pid):
 
 
 def test_first_sign_in_seeds_admins_and_coach_sees_limited_app(db, monkeypatch):
-    pid = _save(db, "Roles", 21)
+    pid = _save(db, "Roles", 21, publish=True)
     head, team = _head_of_first_team(db, pid)
     at, _ = _as(db, monkeypatch, "newcoach@sdvbc.org", pid=pid)
     assert db.get_user("matthew@sdvbc.org")["app_admin"] and db.get_user("cliff@sdvbc.org")["sched_admin"]
@@ -465,8 +468,8 @@ def test_first_sign_in_seeds_admins_and_coach_sees_limited_app(db, monkeypatch):
 
 def test_coach_sees_no_every_team_prints(db, monkeypatch):
     """Every team's dates prints are for the scheduling admins (Nov 2026); coaches export their own calendar."""
-    pid = _save(db, "Roles", 27)
-    head, _ = _head_of_first_team(db, pid)
+    pid = _save(db, "Roles", 27, publish=True)
+    head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
     for page in ("Court view", "Calendar"):
@@ -481,7 +484,7 @@ def test_coach_sees_no_every_team_prints(db, monkeypatch):
 
 def test_coach_cannot_set_preferences(db, monkeypatch):
     """Preferences are set by the scheduling admins only (Nov 2026); coaches only ask for changes."""
-    pid = _save(db, "Roles", 22)
+    pid = _save(db, "Roles", 22, publish=True)
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
@@ -810,7 +813,7 @@ def test_dates_not_scheduled_show_programs_and_nothing_is_built(db):
 
 
 def test_coach_request_then_another_admin_approves(db, monkeypatch):
-    pid = _save(db, "Roles", 31)
+    pid = _save(db, "Roles", 31, publish=True)
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
@@ -1076,7 +1079,7 @@ def test_scheduling_over_scheduled_dates_trims_them_and_keeps_practices(db):
 def test_request_shows_where_it_goes_and_never_bumps_a_team(db, monkeypatch):
     """A coach can't pick a taken court or a time the team already practices; the admin sees the
     request on the court view, and approving leaves the team already there in place."""
-    pid = _save(db, "Roles", 47)
+    pid = _save(db, "Roles", 47, publish=True)
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
@@ -2029,3 +2032,26 @@ def test_season_break_and_every_week_practice(db):
     assert not at.exception, at.exception
     ov = at.session_state["inp"].overrides
     assert ov.iloc[-1]["action"] == "Always" and ov.iloc[-1]["days"] == "Thu"
+
+
+def test_coaches_see_only_published_dates(db, monkeypatch):
+    """Dec 2026: dates being worked on are drafts only scheduling admins see; coaches get them once
+    they're published."""
+    pid = _save(db, "Roles", 28)
+    admin, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)        # first sign-in seeds the admins
+    assert not any("Not published yet" in c.value for c in admin.caption)
+    assert admin.session_state["result"] is not None
+    head, team = _head_of_first_team(db, pid)
+    db.save_user("coach@sdvbc.org", "Coach", head)
+    at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
+    for page in ("Court view", "Calendar"):
+        at.radio(key="nav").set_value(page).run()
+        assert not at.exception, at.exception
+        assert any("Not published yet" in c.value for c in at.caption), page
+        html = " ".join(str(m.value) for m in at.markdown)
+        assert team not in html, page                                  # no practices on the draft
+    pid = _save(db, "Roles", 28, publish=True)
+    at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
+    at.radio(key="nav").set_value("Calendar").run()
+    assert not any("Not published yet" in c.value for c in at.caption)
+    assert team in " ".join(str(m.value) for m in at.markdown)

@@ -145,7 +145,7 @@ def render():
     elif result is None:
         if st.session_state.get("nav") not in ("Court view", "Calendar"):  # those show their own note
             st.info("These dates aren't scheduled yet. Pick them under **Auto-schedule** in the sidebar to build "
-                    "their practices." if CAN else "These dates haven't been scheduled yet.")
+                    "their practices." if CAN else "These dates haven't been published yet.")
     elif not result.ok:
         st.error(f"No schedule found ({result.status}). Check for more teams than open courts, "
                  "or a coach whose no-dates block every slot.")
