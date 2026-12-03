@@ -77,6 +77,10 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .pp td.box.wkb { padding: 4px 5px 2px; }
 .ln .w small { font-weight: 400; color: #555; font-size: 12px; }
 .pv .ln .w { font-weight: 500; font-style: italic; font-size: 14px; }
+/* Dec 2026: privates stand out on a grey band (printed: the page keeps its background colors). */
+.sl.pv { background: #c9c9c9; border-left: 3px solid #1f2329; border-bottom: none; margin: 1px -2px;
+         padding: 0 2px; }
+.pv .ln .w, .pv .ln .t { color: #111; font-weight: 700; font-style: normal; }
 /* Nov 2026: a local tournament blocks out the times it takes on each of its courts (like the color
    view), in black and white: an outlined block in place of those times. Nov 30, 2026: only its name
    band is hatched; the rest of the block is blank, with room around it, to write in what happens if it
@@ -250,6 +254,9 @@ def tournament_marks(tourns, locals_=None) -> dict[int, str]:
     return out
 
 
+_TEAM_LABELS: dict[str, str] = {}  # the print's team labels (name -> S14-B), set by paper_weeks_html
+
+
 def boys_label(tn) -> str:
     """A tournament's printed label, saying Boys on a boys one (Nov 30, 2026, paper only):
     "B14L Boys Local Tourney"; a travel one all of whose teams are boys teams, "Vegas (boys travel)"."""
@@ -260,7 +267,12 @@ def boys_label(tn) -> str:
         return lab.replace(" Local Tourney", " Boys Local Tourney") if lab.endswith(" Local Tourney") \
             else f"Boys {lab}"
     boys = bool(tn.teams) and all(team_is_boys(tn.club, n) for n in tn.teams)
-    return f"{tn.name} ({'boys ' if boys and 'boy' not in tn.name.lower() else ''}travel)"
+    lab = f"{tn.name} ({'boys ' if boys and 'boy' not in tn.name.lower() else ''}travel)"
+    if len(tn.teams) == 1:  # Dec 2026: one team going, so say which (club-style, like the courts: S14-B)
+        from .labels import short_label as _team_short
+        n_ = tn.teams[0]
+        lab = f"{_TEAM_LABELS.get(n_) or _team_short(n_)} · {lab}"
+    return lab
 
 
 def _tourn_names(here: list, tmarks: dict) -> list[str]:
@@ -379,7 +391,8 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
         if gone:
             tn_min = min(_start(x) for x in gone)
             # about as tall as the lines it replaces, so the times after it stay where they'd be
-            h = len(gone) * (24 if weekend else 39) - 11  # less its margin
+            # Dec 2026: plus one more line, to write in what happens if it ends early
+            h = len(gone) * (24 if weekend else 39) - 11 + 24  # less its margin
             head = (f"Local tournament{'s' if len(tn_here) > 1 else ''} · until "
                     f"{max(tn_here, key=lambda t: t.until).until_label}")
             # its number only on the first of its courts (Nov 18, 2026); the day's header has it too
@@ -497,6 +510,10 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
     if len(a):  # one row per local per court is how locals are stored already; practices are one row each
         a = a.drop_duplicates(subset=["date", "slot", "court", "name"])
     a = with_labels(a)  # short team labels (S14-B, 16-E), as on the club's handwritten sheets
+    if len(a) and "label" in a.columns:  # the same labels for a travel tournament's one team (Dec 2026)
+        pr_ = a[a["kind"] == "Practice"]
+        _TEAM_LABELS.clear()
+        _TEAM_LABELS.update(dict(zip(pr_["name"].astype(str), pr_["label"].astype(str))))
     if marks and len(a):
         from .gcal import program_row
         a = a.copy()

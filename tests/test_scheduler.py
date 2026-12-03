@@ -3026,3 +3026,21 @@ def test_programs_back_to_back_at_their_own_evening_hours():
     h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
     i0, i1 = h.find("7:20-8:10"), h.find("8:10-9:10")
     assert 0 < i0 < i1
+
+
+def test_paper_print_one_team_travel_and_privates_band():
+    """Dec 2026: a travel tournament with one team going names it; privates print on a grey band."""
+    from scheduler.paper import paper_weeks_html
+    teams = [{"team": "14 Black", "age": 14, "club": "Boys", "head_coach": "Matt"},
+             {"team": "14-Ari", "age": 14, "club": "Girls"}, {"team": "16-Bea", "age": 16, "club": "Girls"}]
+    inp = _with_tournaments(_inp(teams), [
+        {"name": "Vegas Classic", "type": "Travel", "start_date": "11/14/2026", "end_date": "11/15/2026",
+         "teams": "14 Black"},
+        {"name": "Big Qualifier", "type": "Travel", "start_date": "11/21/2026", "end_date": "11/22/2026",
+         "teams": "14-Ari; 16-Bea"}])
+    data = clean(inp, *NOV)
+    r = solve(inp, *NOV, time_limit_s=10)
+    h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
+    assert "S14-B · Vegas Classic (boys travel)" in h
+    assert "Big Qualifier (travel)" in h and "· Big Qualifier" not in h
+    assert ".sl.pv { background: #c9c9c9" in h
