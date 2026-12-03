@@ -3006,3 +3006,23 @@ def test_tough_week_pairing_avoids_back_to_backs():
     r1 = solve(inp, *NOV, time_limit_s=20)
     assert b2b(r1) == 0 and r1.metrics["paired_slots"] >= 1
     assert r1.shortfalls.empty
+
+
+def test_programs_back_to_back_at_their_own_evening_hours():
+    """Dec 2026: Volley Up 7:20-8:10, then LHS 8:10-9:10 on the same two courts. Typed without PM, both
+    are evening hours, and the paper print shows the two of them in order, not an empty 7:20 too."""
+    from scheduler.paper import paper_weeks_html
+    teams = [{"team": f"16-T{i}", "age": 16} for i in range(4)]
+    loc = [{"program": "Volley Up", "short": "JSVU", "days": "Fri", "time": "7:20-8:10", "courts": "3, 4",
+            "on_site": "Yes"},
+           {"program": "HS Locals", "short": "LHS", "days": "Fri", "time": "8:10-9:10", "courts": "3, 4",
+            "on_site": "Yes"}]
+    inp = _inp(teams, locals_=loc)
+    data = clean(inp, *NOV)
+    assert {lp.slot for lp in data.locals} == {"7:20–8:10 PM", "8:10–9:10 PM"}
+    r = solve(inp, *NOV, time_limit_s=10)
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["date"] == date(2026, 11, 6))]
+    assert not (pr["court"].isin([3, 4]) & (pr["slot"] == "7:20")).any()      # those courts are taken
+    h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
+    i0, i1 = h.find("7:20-8:10"), h.find("8:10-9:10")
+    assert 0 < i0 < i1

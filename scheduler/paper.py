@@ -357,6 +357,19 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
         late = "7:20s" if "7:20s" in by_slot and "7:20" not in by_slot else "7:20"  # Volley Up's 7:20-8:30
         slots = (early if early and "3:45" not in by_slot else ["3:45"]) + ["5:30", late]
     slots += [s for s in by_slot if s not in slots]  # anything else booked
+    # A club time the programs at their own hours fill end to end (Dec 2026: Volley Up 7:20-8:10, then
+    # LHS 8:10-9:10, on the same courts): just those, not an empty 7:20 line as well. A gap of up to 15
+    # minutes between them still counts as filled.
+    own = sorted((a_, b_) for a_, b_, _w, s_ in holds if is_custom_slot(s_))
+    if own:
+        def filled(x):
+            a_, b_ = slot_span(x)
+            at = a_
+            for o0, o1 in own:
+                if o0 <= at + 15 and o1 > at:
+                    at = max(at, o1)
+            return at >= b_ - 15 and any(o0 < b_ and a_ < o1 for o0, o1 in own)
+        slots = [x for x in slots if x in by_slot or is_custom_slot(x) or x not in SLOT_TIMES or not filled(x)]
     items = []  # (minutes, html)
     only = only or {}
     tn_here = [tn for tn in tourns if tn.kind == "local" and c in tn.courts and tn.covers(d)]

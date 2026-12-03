@@ -679,8 +679,18 @@ def _program_time(tok: str) -> set[str]:
                 a = parse_minutes(f"{a_tok} {ap.group(1)}")
                 if a >= b:
                     a = parse_minutes(f"{a_tok} {'AM' if ap.group(1).lower() == 'pm' else 'PM'}")
-            else:
+            elif re.search(r"(am|pm)", a_tok, re.I):
                 a, b = parse_minutes(a_tok), parse_minutes(b_tok)
+            else:
+                # No AM/PM at all (Dec 2026): an 8 o'clock start ending by 10 is the evening ('8:10-9:10'
+                # was read as morning), and the end is the first one after the start ('7:20-8:10' is
+                # 7:20-8:10 PM, not cut back to the whole 7:20 timeslot). 9-11:30 stays morning.
+                a = parse_minutes(a_tok)
+                b = parse_minutes(b_tok)
+                if a // 60 == 8 and b // 60 in (9, 10):  # ends by 10: the evening (8:30-11 stays a morning camp)
+                    a += 12 * 60
+                while b <= a and b + 12 * 60 <= 24 * 60:
+                    b += 12 * 60
             span = (a, b) if b > a else None
         except ValueError:
             span = None
