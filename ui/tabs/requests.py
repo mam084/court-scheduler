@@ -289,9 +289,8 @@ def render():
                     "By": r["decided_by"], "Note": r["decision_note"]} for r in done_]),
                     hide_index=True, width="stretch")
     else:
-        st.markdown("Your requests. Ask for a move, extra practice or cancellation in **Edit practices**, and for a "
-                    "private, or to change or cancel one, in **Privates**. You'll get an email when a scheduling "
-                    "admin decides.")
+        st.markdown("Your requests and what was decided. Ask for practice changes in **Ask for a change**, and for "
+                    "privates in **Privates**.")
         mine_ = store.requests(email=me_email) if me_email else []
         if not mine_:
             st.caption("No requests yet.")

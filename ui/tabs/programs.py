@@ -731,7 +731,7 @@ def render():
     inp, start, end, cleaned, closures = S.inp, S.start, S.end, S.cleaned, S.closures
     st.markdown("Programs (locals, JumpStart, leagues…) are blocked off on their courts, and the practice "
                 "schedule is rebuilt around them when you save.")
-    flags_panel("program", key="flags_prog", expanded=True)
+    flags_panel("program", key="flags_prog")
     st.toggle("Rebuild the schedule each time I save a program", value=True, key="prog_autobuild",
               help="Turn off to change several programs in a row, then press Auto-schedule once at the end.")
     ver = st.session_state.get("locals_ver", 0)

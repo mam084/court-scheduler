@@ -25,6 +25,8 @@ def render():
     if result is None:
         st.caption("No schedule yet.")
     else:
+        from ui.header import summary_numbers
+        summary_numbers()
         st.subheader("Practices per team, per week")
         st.caption("Red = short of the team's weekly target. Grey = no target that week (cut off by the date "
                    "range, or before the team's season starts).")

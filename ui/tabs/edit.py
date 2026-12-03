@@ -82,7 +82,13 @@ def time_pick(label: str, d, key: str, current: str | None = None) -> str:
 
 
 def _from_view(tp: pd.DataFrame) -> int:
-    """The practice list opens on the first practice on or after the day being looked at."""
+    """The practice list opens on the practice picked on My schedule, else the first practice on or
+    after the day being looked at."""
+    hint = st.session_state.pop("ed_hint", None)
+    if hint and len(tp):
+        hit = [i for i, (x, s_) in enumerate(zip(tp["date"], tp["slot"])) if (x, s_) == tuple(hint)]
+        if hit:
+            return hit[0]
     d = dates.view_day()
     after = [i for i, x in enumerate(tp["date"]) if x >= d] if len(tp) else []
     return after[0] if after else max(0, len(tp) - 1)
@@ -328,9 +334,9 @@ def render():
                         "and fits everything else around them.")
             team_names = [t.name for t in cleaned.teams]
         else:
-            st.markdown("Ask for a change to your team's practices. Moves, extra practices and cancellations go "
-                        "to the scheduling admins to approve (you'll get an email either way). For your team's "
-                        "preferred days and times or your no-dates, tell a scheduling admin.")
+            st.markdown("Ask to move, add or cancel a practice. A scheduling admin approves it, and you'll get "
+                        "an email either way.")
+            st.caption("For your usual days and times, or your no-dates, talk to a scheduling admin.")
             team_names = VIEWER.my_teams(cleaned.teams)
             if not team_names:
                 st.info("Your login isn't linked to a team yet. Ask an app admin to link it to your coach name."
@@ -348,9 +354,14 @@ def render():
         usual_txt = ", ".join(f"{r.day} {r.slot}" for r in usual_rows.itertuples()) or "none"
         st.caption(f"Usual days: **{usual_txt}** · **{plural(e_per_week, 'practice')} a week**")
 
-        c_left, c_right = st.columns([3, 2])
+        if CAN:
+            c_left, c_right = st.columns([3, 2])
+        else:  # coaches (Dec 2026): the request first, their practices tucked underneath
+            c_right = st.container(border=True)
+            c_left = st.expander(f"All of {e_team}'s practices", expanded=False)
         with c_left:
-            st.markdown("**Practices**")
+            if CAN:
+                st.markdown("**Practices**")
             if len(tp):
                 _flag = lambda col: (tp[col] if col in tp else pd.Series(False, index=tp.index)).map(  # noqa: E731
                     lambda v: "Yes" if v == True else "")  # noqa: E712
@@ -364,13 +375,17 @@ def render():
 
         with c_right:
             # One-off changes to a single practice first, then the team's standing ones.
-            mode = st.radio("What do you want to do?", ["Move a practice", "Add a practice", "Remove a practice",
+            mode = st.radio("What do you want to do?" if CAN else "I'd like to…",
+                            ["Move a practice", "Add a practice", "Remove a practice",
                                                         "Makeup practice", "Change a practice's hours",
                                                         "Suggest a preference", "Set usual days",
                                                         "Practices per week", "Season break"]
                             if CAN else ["Ask to move a practice", "Ask for an extra practice",
                                          "Ask to cancel a practice"],
-                            key="ed_mode",
+                            key="ed_mode", horizontal=not CAN,
+                            format_func=(lambda m: m) if CAN else (lambda m: {  # coaches: short words
+                                "Ask to move a practice": "Move", "Ask for an extra practice": "Add one",
+                                "Ask to cancel a practice": "Cancel"}.get(m, m)),
                             help=("A preference is weighed against everyone else's and kept when possible. "
                                   "The other options pin a practice exactly where you put it.") if CAN else None)
             labels = [f"{r.date:%a %b %-d} · {r.slot_label} · Court {r.court}" for r in tp.itertuples()]

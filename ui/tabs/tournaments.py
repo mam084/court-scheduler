@@ -169,7 +169,7 @@ def render():
     _tough_weeks(clubs, ages_all, [t.name for t in team_list])
 
     st.subheader("Tournaments")
-    flags_panel("tournament", key="flags_tourn", expanded=True)
+    flags_panel("tournament", key="flags_tourn")
     if inp.tournaments.empty:
         st.caption("None yet.")
     else:

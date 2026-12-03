@@ -51,6 +51,9 @@ except Exception:  # noqa: BLE001
     DARK = False
 if DARK:  # the court grid, calendar and counts follow the app's theme (⋮ → Settings)
     st.markdown(DARK_CSS, unsafe_allow_html=True)
+from ui import style  # noqa: E402
+
+style.apply(DARK)  # the status banner, the admins' menu and the phone layout
 
 try:
     main.run()
