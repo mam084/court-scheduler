@@ -77,10 +77,6 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .pp td.box.wkb { padding: 4px 5px 2px; }
 .ln .w small { font-weight: 400; color: #555; font-size: 12px; }
 .pv .ln .w { font-weight: 500; font-style: italic; font-size: 14px; }
-/* Dec 2026: privates stand out on a grey band (printed: the page keeps its background colors). */
-.sl.pv { background: #c9c9c9; border-left: 3px solid #1f2329; border-bottom: none; margin: 1px -2px;
-         padding: 0 2px; }
-.pv .ln .w, .pv .ln .t { color: #111; font-weight: 700; font-style: normal; }
 /* Nov 2026: a local tournament blocks out the times it takes on each of its courts (like the color
    view), in black and white: an outlined block in place of those times. Nov 30, 2026: only its name
    band is hatched; the rest of the block is blank, with room around it, to write in what happens if it

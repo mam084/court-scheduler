@@ -3029,7 +3029,7 @@ def test_programs_back_to_back_at_their_own_evening_hours():
 
 
 def test_paper_print_one_team_travel_and_privates_band():
-    """Dec 2026: a travel tournament with one team going names it; privates print on a grey band."""
+    """Dec 2026: a travel tournament with one team going names it."""
     from scheduler.paper import paper_weeks_html
     teams = [{"team": "14 Black", "age": 14, "club": "Boys", "head_coach": "Matt"},
              {"team": "14-Ari", "age": 14, "club": "Girls"}, {"team": "16-Bea", "age": 16, "club": "Girls"}]
@@ -3043,4 +3043,3 @@ def test_paper_print_one_team_travel_and_privates_band():
     h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
     assert "S14-B · Vegas Classic (boys travel)" in h
     assert "Big Qualifier (travel)" in h and "· Big Qualifier" not in h
-    assert ".sl.pv { background: #c9c9c9" in h
