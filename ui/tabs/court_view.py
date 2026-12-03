@@ -139,10 +139,10 @@ def render():
                                r.assignments, start, end, closures, r.tournaments, title_, privs, r.practice_counts,
                                show_lc, block_days=r.weekend_dates, locals_=progs).encode())(_win()),
                            file_name=f"court_sheets_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html",
-                           help="Like the sheets on the board: every timeslot on every court is a line, filled in "
-                                "where something's booked and blank where it's open, so privates and changes can "
-                                "be written in. Two landscape pages a week. Open it in your browser, then print or "
-                                "save as PDF.")
+                           help="Like the sheets on the board: every timeslot on every court is a line, blank where "
+                                "it's "
+                                "open so privates and changes can be written in. Two landscape pages a week. "
+                                "Opens in your browser to print or save as PDF.")
         d1.download_button("Download schedule (Excel)", lambda: to_excel(_win(), closures),
                            f"schedule_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", width="stretch")
         d2.download_button("Printable weeks · color",
@@ -152,10 +152,10 @@ def render():
                                (lambda dd: open_slot_map(dd, cleaned)) if show_open else None,
                                show_lc).encode())(_win()),
                            f"court_weeks_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html", width="stretch",
-                           help="Every week's court view in one page; each week prints on two landscape pages "
-                                "(courts 1-4, then 5-7 and the practice court). "
-                                "With **Show open court times** on, every open court time prints with a line to "
-                                "write a name in. Open it in your browser, then print or save as PDF.")
+                           help="Every week's court view, two landscape pages a week (courts 1–4, then 5–7 and the "
+                                "practice "
+                                "court). With **Show open court times** on, open times get a line to write in. "
+                                "Opens in your browser to print or save as PDF.")
         # Every team's dates prints: scheduling admins only (coaches don't need them, Nov 2026)
         if S.CAN:
             # Worked out now: the file itself is only built when the button is clicked, after this run.
@@ -165,12 +165,12 @@ def render():
             e1.download_button("Every team's dates · print", lambda: team_dates_print_html(
                                    _win(), closures, order, title_, sections, coaches, _before).encode(),
                                f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html", width="stretch",
-                               help="Like the handwritten sheet: each team's coaches, then the dates it practices "
-                                    "across in date order, tournament days circled. Starts with the week before "
-                                    "(greyed) and ends with each team's next tournament. One portrait page.")
+                               help="Like the handwritten sheet: each team's coaches and practice dates, tournament "
+                                    "days "
+                                    "circled, from the week before to the next tournament. One portrait page.")
             e2.download_button("Every team's dates (Excel)", lambda: team_dates_excel(
                                    _win(), closures, order, title_, sections),
                                f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", width="stretch",
-                               help="One row per team (girls, then boys, each in the pecking order) with every "
-                                    "practice (time and court) and tournament date; tournament days are circled. "
-                                    "Prints landscape on one page wide.")
+                               help="One row per team (girls, then boys, in pecking order) with every practice and "
+                                    "tournament "
+                                    "date, tournament days circled. One page wide, landscape.")

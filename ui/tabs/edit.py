@@ -108,10 +108,10 @@ def court_pick(d, slot: str, key: str, team: str, moving: tuple | None = None, o
     lab = {c: ("Any open court" if c == "Any" else f"Court {c}" + ("" if free is None or c in free else " (taken)"))
            for c in opts}
     c = st.selectbox("Court", opts, format_func=lab.get, key=key,
-                     help="Pick a court if it matters. Only courts open then are listed for a request; nothing "
-                          "already there gets pushed out." if only_open else
-                          "Pick a court if it matters. Once dates are published a hand edit only uses open courts, "
-                          "so nothing already there gets pushed out.")
+                     help="Pick a court if it matters. Only open courts are listed; nothing already there gets "
+                          "pushed out." if only_open else
+                          "Pick a court if it matters. On published dates a hand edit only uses open courts, so "
+                          "nothing already there gets pushed out.")
     if free is not None and not only_open:
         st.caption("Open then: " + (", ".join(f"Court {x}" for x in sorted(free)) if free else "no courts"))
     return c
@@ -162,9 +162,9 @@ def _import_sheet(cleaned):
     """Add many practices at once from a CSV/Excel list copied off the handwritten court sheets."""
     from scheduler.handwritten import read_rows, to_overrides
     with st.expander("Import practices from a list (CSV or Excel)"):
-        st.caption("One practice a row with columns **date, court, start, team** (an optional **note** too). "
-                   "Teams can be written the sheet's way (S14-B, 16-E) or by full name. Each one is added as a "
-                   "hand edit, so it stays exactly where the list puts it.")
+        st.caption("One practice a row with columns **date, court, start, team** (and an optional **note**). Teams "
+                   "can be written the sheet's way (S14-B, 16-E) or in full. Each is added as a hand edit, so it "
+                   "stays exactly there.")
         up = st.file_uploader("Practice list", type=["csv", "xlsx"], key="ed_import_file",
                               label_visibility="collapsed")
         if up is None:
@@ -294,8 +294,8 @@ def _hours_form(team: str, old) -> None:
     opts = sorted(set(HOUR_STEPS) | {s0, e0})
     hk = f"hr_{team}_{d}_{slot}"
     st.caption(f"Normally {SLOTS.get(slot, slot)}." + (f" Now **{H.label(cur.start, cur.end)}**." if cur else "")
-               + " Running into the next time holds this court from other teams then; privates can still "
-                 "use it outside these hours.")
+               + " Running into the next time keeps other teams off this court then; privates can still use "
+                 "it outside these hours.")
     c1, c2 = st.columns(2)
     hs = c1.selectbox("Starts", opts, index=opts.index(s0), format_func=H.clock, key=f"{hk}_s")
     he = c2.selectbox("Ends", opts, index=opts.index(e0), format_func=H.clock, key=f"{hk}_e")
@@ -574,9 +574,9 @@ def render():
                                     f"on {ad:%a %b %-d} at {as_}.", stage=True)
                     st.session_state.pop(_CLEAR, None)   # still here: it didn't go through, keep the form
             elif mode == "Makeup practice":
-                st.caption("One or more practices on top of the usual ones for a single week (say, a team "
-                           "that was short a practice last time). The scheduler picks when, like any other "
-                           "practice: around no-dates and tournaments, and just as important as the usual ones.")
+                st.caption("Extra practices for a single week (say, a team that was short one last time). The "
+                           "scheduler "
+                           "picks when, around no-dates and tournaments, like any other practice.")
                 mk_d = st.date_input("Week of (any day that week)", value=start, format="MM/DD/YYYY",
                                      key=f"ed_mk_d_{e_team}")
                 ws_ = mk_d - pd.Timedelta(days=(mk_d.weekday() + 1) % 7)
@@ -592,9 +592,8 @@ def render():
             elif mode == "Season break":
                 _season_break(e_team, team_names, start)
             elif mode == "Practices per week":
-                st.caption("For a team that wants more (or fewer) practices every week. The scheduler gives the "
-                           "first two the usual priority; a 3rd or more is added wherever there's room without "
-                           "breaking anyone's no-dates. For a single extra practice, use **Add a practice**.")
+                st.caption("For a team that wants more (or fewer) practices every week. A 3rd or more goes wherever "
+                           "there's room without breaking no-dates. For one extra practice, use **Add a practice**.")
                 n_pw = st.number_input("Practices a week", 1, MAX_PRACTICES_PER_WEEK, value=e_per_week,
                                        key=f"ed_pw_{e_team}")
                 if st.button("Save", type="primary", width="stretch", disabled=n_pw == e_per_week):
@@ -618,10 +617,10 @@ def render():
                 was_always = any(str(r_["team"]) == e_team and str(r_["action"]).strip().lower().startswith("always")
                                  for _, r_ in inp.overrides.iterrows())
                 every = st.checkbox("Every week, no matter what", value=was_always, key=f"ed_always_{e_team}",
-                                    help="For a team that has to have this day and time (say 14-Ari, Thursdays at "
-                                         "5:30). Pick just that day, and the scheduler finds the rest of the week. "
-                                         "It's kept every week ahead of every preference, so other teams move "
-                                         "around it. Only hard rules (a tournament, a closure, a girls head "
+                                    help="For a team that must have this day and time (say 14-Ari, Thursdays at "
+                                         "5:30). Pick just "
+                                         "that day; the scheduler fills in the rest of the week and moves other "
+                                         "teams around it. Only hard rules (a tournament, a closure, a girls head "
                                          "coach's no-date) can stop it, and those weeks are flagged.")
                 if st.button("Set usual days", type="primary", width="stretch", disabled=not ud):
                     acts = inp.overrides["action"].astype(str).str.lower()
@@ -684,9 +683,8 @@ def _season_break(e_team: str, team_names: list, start) -> None:
     t["breaks"] = t["breaks"].astype(object).fillna("")
     name_of = t["team"].astype(str).str.strip()
     cur = str(t.loc[name_of == e_team, "breaks"].iloc[0]).strip() if (name_of == e_team).any() else ""
-    st.caption("A stretch of days a team isn't practicing (a break, or the end of its season). It gets no "
-               "practices then, and those weeks don't count as missing practices. Published dates stay "
-               "as they are."
+    st.caption("Days a team isn't practicing (a break, or the end of its season). Those weeks get no practices "
+               "and don't count as missed. Published dates stay as they are."
                + (f" {e_team} now: **{cur}**." if cur else f" {e_team} has no breaks."))
     who = st.multiselect("Teams", team_names, default=[e_team], key=f"br_who_{e_team}",
                          help="Pick every team taking the same break (say all the boys 15s-18s).")

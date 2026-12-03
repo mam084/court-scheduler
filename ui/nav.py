@@ -70,6 +70,8 @@ def views(can_schedule: bool, has_coach: bool, can_access: bool) -> list[str]:
             continue
         if v == TAB_MINE and can_schedule and not has_coach:
             continue  # admins who don't coach a team have no schedule of their own
+        if v == TAB_COACH and not can_schedule:
+            continue  # coaches have My schedule instead (Dec 2026)
         out.append(v)
     return out
 

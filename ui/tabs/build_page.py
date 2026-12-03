@@ -45,9 +45,10 @@ def controls() -> bool:
         rebuild = hit is not None and (a, b) == (hit[1], hit[2])
         pressed = c3.button("Rebuild these dates" if rebuild else "Auto-schedule these dates", type="primary",
                             width="stretch", key="as_go",
-                            help="Builds practices for exactly these dates around the programs, tournaments and "
-                                 "open days, keeping practices where they are unless something has to move. "
-                                 "Weeks that are all open days (school breaks) get no practices.")
+                            help="Builds practices for these dates around the programs, tournaments and open days, "
+                                 "moving "
+                                 "practices only when something has to. Weeks of only open days (school breaks) "
+                                 "get none.")
         if pressed and hit is not None and dates.is_published(hit[0]) and a <= hit[2] and b >= hit[1] \
                 and not st.session_state.get("_replan_ok"):
             st.session_state._replan_ask = True
@@ -82,9 +83,8 @@ def render():
 
     _no_teams = st.session_state.inp.teams.dropna(how="all").empty
     with st.expander("Import coaches' spreadsheet", expanded=_no_teams, icon=":material/upload_file:"):
-        st.caption("Brings in everyone's no-dates and wishlists from the file (replacing theirs) and adds any new "
-                   "teams, coaches, programs and tournaments. Names are matched to the club's, and any it can't "
-                   "match are listed.")
+        st.caption("Replaces everyone's no-dates and wishlists with the file's and adds any new teams, coaches, "
+                   "programs and tournaments. Names it can't match are listed.")
         rep = st.file_uploader("Club spreadsheet (.xlsx)", type=["xlsx"], key="replace_main")
         use_file = st.checkbox("Also replace programs and tournaments", key="replace_kept_main",
                                help="Off: the Programs and Tournaments tabs stay as they are. On: use the "

@@ -35,8 +35,8 @@ def render():
     VIEWER, CAN = S.VIEWER, S.CAN
     coach, teams = S.MY_COACH, set(S.MY_TEAMS or ())
     if not coach:
-        st.info("Your login isn't linked to a coach name yet, so there's nothing to show here. Ask an app admin to "
-                "link it. Meanwhile, the whole club's schedule is in **Court view** and **Calendar**.")
+        st.info("Your login isn't linked to a coach name yet. Ask an app admin to link it. Meanwhile, the whole "
+                "club's schedule is in **Court view** and **Calendar**.")
         return
 
     today = clock.today()
@@ -64,8 +64,7 @@ def render():
 
     if gaps:
         lo, hi = min(gaps), max(gaps)
-        st.caption(f"**{range_label(lo, hi)}** isn't published yet, so only programs and tournaments show "
-                   "there. Practices appear once a scheduling admin publishes those dates.")
+        st.caption(f"**{range_label(lo, hi)}** isn't published yet: programs and tournaments only there for now.")
 
     this_end = today + timedelta(days=(5 - today.weekday()) % 7)  # through Saturday
     with st.container(border=True):
@@ -92,6 +91,7 @@ def render():
                                            "Ask to cancel a practice" if not CAN else "Remove a practice"))
 
     _requests(VIEWER)
+    _no_dates(coach, teams)
 
     if result is not None:
         title = st.session_state.get("project_name") or "Practices"
@@ -122,3 +122,19 @@ def _requests(VIEWER):
             note = f" · _{r['decision_note']}_" if r.get("decision_note") else ""
             st.markdown(f"{_STATUS.get(r['status'], r['status'])} · {r['summary']}{note}")
         st.button("See all my requests", key="my_go_req", on_click=nav.go, args=(nav.TAB_REQ,), type="tertiary")
+
+
+def _no_dates(coach: str, teams: set):
+    """The coach's and their teams' no-dates and "rather not" times, read-only (Dec 2026: these were on
+    the Coaches tab, which coaches no longer have). Scheduling admins change them."""
+    cleaned = S.cleaned
+    if cleaned is None:
+        return
+    rules = [r for r in cleaned.rules if r.who in ({coach} | teams)]
+    with st.expander(f"My no-dates and times ({len(rules)})", expanded=False):
+        if rules:
+            st.markdown("\n".join(f"- **{r.who}**: {'no' if r.kind == 'no' else 'rather not'} {r.describe()}"
+                                   for r in rules))
+        else:
+            st.caption("None.")
+        st.caption("Can't make a day or time? Tell a scheduling admin and they'll add it.")

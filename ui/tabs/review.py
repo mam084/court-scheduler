@@ -38,9 +38,9 @@ def render():
         else:
             st.caption("Rebuild the schedule to see practice counts.")
         st.subheader("Who gets the less-wanted spots")
-        st.caption("Per team: practices on Court 2, at 3:45, on weekends, off the usual schedule (makeups and "
-                   "moves) and on back-to-back days. Older and 1s teams get the better courts and times on "
-                   "purpose, so this is a check, not a target.")
+        st.caption("Per team: practices on Court 2, at 3:45, on weekends, off the usual schedule and on "
+                   "back-to-back days. Older and 1s teams get better courts and times on purpose, so this is a "
+                   "check, not a target.")
         scope = st.radio("Count", ["This schedule", "Every published version"], horizontal=True,
                          key="burden_scope", disabled=not published)
         if scope == "This schedule" or not published:
@@ -63,9 +63,8 @@ def render():
         st.subheader("Coach schedules")
         st.caption("A coach's week is **bad** when its flags add up to "
                    f"{BAD_SCORE}+ (High 3, Medium 2, Low 1). High: two places at once, a late session the night "
-                   "before their tournament. Medium: a break between sessions the same day, 4+ days in a row, a "
-                   "team practice Friday at 7:20. Low: changing courts between back-to-back sessions, 3+ late "
-                   "nights or 5+ days in a week.")
+                   "before their tournament. Medium: a gap between sessions, 4+ days in a row, Friday 7:20. "
+                   "Low: changing courts between back-to-back sessions, 3+ late nights or 5+ days in a week.")
         cf = coach_flags(result.assignments, result.tournaments)
         if COACH_VIEW and MY_COACH:
             cf = cf[cf["coach"] == MY_COACH]

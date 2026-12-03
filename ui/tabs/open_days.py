@@ -20,14 +20,11 @@ OPEN_HOURS = [("9AM", "9 AM"), ("11AM", "11 AM"), ("1PM", "1 PM"), ("3PM", "3 PM
 def render():
     """Open days section."""
     inp, start, end, cleaned, closures = S.inp, S.start, S.end, S.cleaned, S.closures
-    st.markdown("**Weekends are open** 9 AM–9 PM on every court, in **2-hour blocks** (9–11, 11–1 … 7–9), and are "
-                "used only when weekdays can't fit a practice. The big holidays (Thanksgiving and the day after, "
-                "Christmas Eve and Day, New Year's Eve and Day, July 4th) are open days too, in 2-hour blocks, with "
-                "no locals programs; close one below if the club closes. Add a weekend here only "
-                "to change its hours or courts. **School breaks:** list the weekdays here (e.g. Dec 21 – Jan 2) and "
-                "they run in blocks too; a week that's all open days gets no practices automatically, and coaches "
-                "add the ones they want. Break **camps** are programs (the **Programs** tab, e.g. Mon–Fri 9–11 AM). "
-                "To close any other day, use **Close a day** below.")
+    st.markdown("**Weekends** are open 9 AM–9 PM in **2-hour blocks** (9–11, 11–1 … 7–9) and used only when "
+                "weekdays can't fit a practice. **Holidays** are open days too, in blocks, with no locals "
+                "programs. **School breaks:** list the weekdays here (e.g. Dec 21 – Jan 2) to run them in blocks; "
+                "a week of only open days gets no practices and coaches add their own. Break **camps** go in "
+                "**Programs**. To close a day, use **Close a day** below.")
     with st.container(border=True):
         c1, c2 = st.columns(2)
         o_from = c1.date_input("From", value=start, format="MM/DD/YYYY", key="o_from")
@@ -159,8 +156,8 @@ def _day_notes():
     They show on the court view, calendar and printouts, and change nothing in the schedule."""
     inp, start = S.inp, S.start
     st.subheader("Day notes")
-    st.caption("A note written on a day or a run of days (e.g. **PUSD no school**, or **PUSD spring break** for "
-               "the week). It shows on the court view, calendar and printouts; the schedule doesn't change.")
+    st.caption("A note on a day or run of days (e.g. **PUSD no school**). It shows on the court view, calendar "
+               "and printouts; the schedule doesn't change.")
     with st.container(border=True):
         c1, c2, c3, c4 = st.columns([1, 1, 2, 1], vertical_alignment="bottom")
         n_from = c1.date_input("From", value=start, format="MM/DD/YYYY", key="dn_from")

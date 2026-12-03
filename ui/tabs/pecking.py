@@ -25,13 +25,10 @@ def _rebuild(message: str):
 def render():
     """Pecking order section."""
     inp = S.inp
-    st.markdown("The club's pecking order: **rank within each age group**, written like `16-3` (the third 16s "
-                "team) or just `3`. Boys and girls teams can share a rank; at the same rank the boys team goes just "
-                "above the girls (`14-1` boys, then `14-1` girls). Edit any rank in the table and press "
-                "**Save ranks**; to put a team above an older one, use **Move a team across age groups** below. "
-                "Higher teams get the better courts (1 → 7 → 3 → 6 → 5 → 4 → 2): Courts 1 and 7 strictly by "
-                "rank, Courts 3–6 loosely (a coach staying on one court wins there unless the gap is big). "
-                "When Court 2 is needed, the lowest team gets it.")
+    st.markdown("The club's pecking order: **rank within each age group**, like `16-3` or just `3`. At the same "
+                "rank the boys team goes just above the girls. Edit ranks in the table and press **Save ranks**; "
+                "to put a team above an older one, use **Move a team across age groups** below. Higher teams get "
+                "better courts (1 → 7 → 3 → 6 → 5 → 4 → 2), strictly on Courts 1 and 7; the lowest gets Court 2.")
     order = pk.order_table(inp.teams)
     if order.empty:
         st.caption("No teams yet.")
@@ -74,10 +71,9 @@ def render():
 
     with st.expander("Import a pecking order from a spreadsheet", expanded=order.empty or bool(
             len(order) and (~order["_set"]).all())):
-        st.caption("Upload any spreadsheet with a **Rank** column and a **Team** column (Head Coach, Asst. Coach "
-                   "and Gender help match teams but are optional). Teams are matched by name first "
-                   "(`18-Black` = `18 Black`), then by age and head coach, so nicknames like `16-D&D` still work. "
-                   "Ranks Excel turned into dates (`12-1` → Dec 1) are read back correctly.")
+        st.caption("Upload any spreadsheet with a **Rank** and a **Team** column (Head Coach, Asst. Coach and "
+                   "Gender help but are optional). Nicknames like `16-D&D` still match, and ranks Excel turned "
+                   "into dates (`12-1` → Dec 1) are read correctly.")
         up = st.file_uploader("Pecking order (.xlsx or .csv)", type=["xlsx", "csv"], key="peck_upload")
         if up is not None:
             try:
@@ -136,9 +132,9 @@ def _move_team(order: pd.DataFrame):
     names = order["team"].tolist()
     moved = order[order["moved"] != ""]
     with st.expander("Move a team across age groups", expanded=bool(len(moved))):
-        st.caption("Ranks only order teams within an age group, with older ages first. To put a team "
-                   "somewhere else (say **17-James above 18-Danielle**), move it here. It stays next to that "
-                   "team even if ranks change; undo the move to put it back by its age and rank.")
+        st.caption("Ranks only order teams within an age group, older ages first. To put a team somewhere else "
+                   "(say **17-James above 18-Danielle**), move it here. It stays there even if ranks change "
+                   "until you undo the move.")
         c1, c2, c3, c4 = st.columns([2, 1, 2, 1], vertical_alignment="bottom")
         team = c1.selectbox("Team", names, key="pm_team")
         side = c2.selectbox("Goes", ["above", "below"], key="pm_side")
@@ -173,8 +169,8 @@ def _rename_team():
     if not names:
         return
     with st.expander("Rename a team"):
-        st.caption("Changes the name everywhere: the schedule, published versions, no-dates, wishlists, hand "
-                   "edits, tournaments, privates and requests. Nothing gets rebuilt or moved.")
+        st.caption("Changes the name everywhere (schedule, versions, no-dates, wishlists, hand edits, tournaments, "
+                   "privates, requests). Nothing is rebuilt or moved.")
         c1, c2, c3 = st.columns([2, 2, 1], vertical_alignment="bottom")
         old = c1.selectbox("Team", names, key="rn_old")
         new = c2.text_input("New name", key="rn_new", placeholder="e.g. 16-Danielle&Darci").strip()

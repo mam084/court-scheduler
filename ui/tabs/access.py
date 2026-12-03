@@ -24,10 +24,10 @@ def render():
     VIEWER = S.VIEWER
     saved = S.saved
     cleaned = S.cleaned
-    st.markdown("Who can use the app and what they can do. **Coaches** see the whole schedule, change their own "
-                "teams' preferences and ask for changes. **Scheduling admins** edit the schedule, rebuild, publish "
-                "and approve coaches' requests (and get emailed about new ones). **App admins** manage this page and "
-                "can use *View as* to test any role.")
+    st.markdown("Who can use the app. **Coaches** see the whole schedule and ask for changes. **Scheduling "
+                "admins** edit, rebuild and publish the schedule, set preferences and no-dates, and approve "
+                "requests (they're emailed about new ones). **App admins** manage this page and can use *View as* "
+                "to test any role.")
     if not AUTH_ON:
         st.warning("Google sign-in isn't set up on this copy of the app yet, so anyone with the link can still do "
                    "everything. The setup steps are in `docs/SETUP_LOGINS.md`.")
@@ -63,16 +63,16 @@ def render():
             st.error("Google no longer accepts this connection (it was removed or expired). Connect again.")
     else:
         st.markdown("Connect the club Google account that should **send the app's emails** and **edit the club's "
-                    "Google Calendars**. You'll sign in with Google and allow both. No key files: the app keeps "
-                    "Google's access token encrypted, and you can disconnect any time.")
+                    "Google Calendars**. No key files: the app keeps Google's access encrypted, and you can "
+                    "disconnect any time.")
     if GCFG is not None and ME is not None:
         if st.button("Connect a different account" if conn_ else "Connect a Google account", key="g_connect"):
             st.session_state.g_url = gsvc.start(store, GCFG, ME.email, access.allowed_domains(SECRETS)[0])
         if st.session_state.get("g_url"):
             st.link_button("Continue to Google →", st.session_state.g_url, type="primary")
-            st.caption("Opens Google in a new tab. Choose the account, allow access, and you'll land back in the app. "
+            st.caption("Opens Google in a new tab; allow access and you'll land back here. "
                        f"If Google says *redirect_uri_mismatch*, add `{GCFG['redirect_uri']}` to the sign-in client's "
-                       "Authorized redirect URIs (steps in `docs/SETUP_GOOGLE.md`).")
+                       "Authorized redirect URIs (see `docs/SETUP_GOOGLE.md`).")
 
     always = set(access.app_admins(SECRETS))
     people = store.users()
@@ -91,13 +91,12 @@ def render():
     else:
         outside_ = [e for e, c in club.items() if not c]
         if outside_:
-            st.caption("Outside (non-club) addresses get the app's emails. Tick **Can sign in** to also let them sign "
-                       "in as a coach (needs the sign-in set to External in Google: `docs/SETUP_LOGINS.md`). Club "
-                       "addresses can always sign in.")
+            st.caption("Outside (non-club) addresses get the app's emails. Tick **Can sign in** to let them sign in as "
+                       "a coach too (needs Google sign-in set to External: `docs/SETUP_LOGINS.md`).")
         unlinked = table[(table["coach"] == "") & ~table["sched_admin"]]["email"].tolist()
         if unlinked:
             st.info(f"Not linked to a coach name yet: {', '.join(unlinked)}. Pick their name in the **Coach** column "
-                    "so they can edit their teams' preferences.")
+                    "so the app knows their teams.")
         edited = st.data_editor(
             table, hide_index=True, width="stretch", key=f"access_{st.session_state.get('access_ver', 0)}",
             disabled=["email"],
@@ -141,9 +140,9 @@ def render():
     todo_ = [r for r in sugg if r["status"] != "linked"]
     with st.expander(f"Add coaches from the schedule ({len(todo_)} not in Access yet)" if todo_ else
                      "Add coaches from the schedule (everyone's linked)", expanded=bool(todo_) and len(people) <= 3):
-        st.caption(f"Every coach on the schedule, at `firstname@{_dom}`. Check the emails (two coaches with the same "
-                   "first name are left blank to fill in), untick anyone to skip, then **Add**. They're added as "
-                   "coaches already linked to their name, so they can use the app the first time they sign in.")
+        st.caption(f"Every coach on the schedule, at `firstname@{_dom}`. Check the emails (coaches who share a first "
+                   "name are left blank), untick anyone to skip, then **Add**. They can use the app the first "
+                   "time they sign in.")
         if todo_:
             tbl = pd.DataFrame([{"add": r["status"] in ("new", "link"), "coach": r["coach"], "email": r["email"],
                                  "status": {"new": "Add", "link": "Link existing login", "check": "Needs an email",
@@ -254,10 +253,9 @@ def _backups(store, VIEWER):
     from ui.session import open_project
 
     st.subheader("Backups")
-    st.caption(f"The app keeps a copy of the whole schedule (teams, programs, no-dates, every scheduled and "
-               f"published date) at most every 10 minutes while it's being changed: the newest "
-               f"{BACKUP_KEEP_RECENT}, plus the last copy of each day for {BACKUP_KEEP_DAYS} days. If a change "
-               f"or a bug messes the schedule up, put an earlier copy back here.")
+    st.caption(f"The app saves a copy of the whole schedule at most every 10 minutes while it's being changed: "
+               f"the newest {BACKUP_KEEP_RECENT}, plus the last copy of each day for {BACKUP_KEEP_DAYS} days. "
+               f"If something goes wrong, put an earlier copy back here.")
     bk = store.backups(MAIN_ID)
     if not bk:
         st.caption("No backups yet. The first one is made the next time the schedule changes.")

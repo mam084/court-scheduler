@@ -165,10 +165,9 @@ def render():
     alerts: list[tuple] = []
 
     if CAN and inp.teams.dropna(how="all").empty:
-        st.info("**Getting started:** 1) set up the locals in **Programs**, tournaments in "
-                "**Tournaments** and any weekends or school-break days in **Open days**; 2) **Import coaches' "
-                "spreadsheet** on the **Build** page for the teams, no-dates and wishlists; 3) pick dates "
-                "to **Auto-schedule** on the **Build** page.")
+        st.info("**Getting started:** 1) add the locals in **Programs**, tournaments in **Tournaments** and "
+                "school-break days in **Open days**; 2) on the **Build** page, import the coaches' spreadsheet, "
+                "then 3) pick dates and **Auto-schedule** them.")
     elif result is None:
         if VIEW not in (nav.TAB_COURT, nav.TAB_CAL, nav.TAB_MINE, nav.TAB_BUILD):  # those show their own note
             st.info("These dates aren't scheduled yet. Pick them on the **Build** page to build their practices."
@@ -251,8 +250,9 @@ def render():
             alerts.append(_alert(st.warning, "input", lambda n: f"**{plural(n, 'note')} about the input:**",
                                  list(result.warnings)))
         if m.get("status") == "FEASIBLE" and CAN:
-            st.caption(f"The solver hit its {time_limit}-second limit, so this is a good schedule but maybe not "
-                       "the best one. Raise the time limit in **Solver settings** for a better one.")
+            st.caption(f"The solver hit its {time_limit}-second limit, so this schedule is good but maybe not the "
+                       f"best. "
+                       "Raise the limit in **Solver settings** on the **Build** page.")
         if CAN and st.session_state.get("pending_prefs"):
             _pp = st.session_state.pending_prefs
             st.info(f"**Coaches changed preferences since the last build:** {'; '.join(_pp[-6:])}"

@@ -502,8 +502,8 @@ def test_coach_sees_no_every_team_prints(db, monkeypatch):
         labels = [d.proto.label for d in at.get("download_button")]
         assert not any(lab.startswith("Every team's dates") for lab in labels), (page, labels)
     assert "Export to personal calendar (.ics)" in labels
-    _go(at, "Coaches")
-    assert "Export to personal calendar (.ics)" in [d.proto.label for d in at.get("download_button")]
+    _go(at, "My schedule")   # coaches have My schedule instead of Coaches (Dec 2026)
+    assert "Export these to my calendar (.ics)" in [d.proto.label for d in at.get("download_button")]
 
 
 def test_coach_cannot_set_preferences(db, monkeypatch):
@@ -588,8 +588,8 @@ def test_coach_cannot_add_no_dates_and_sees_only_their_things(db, monkeypatch):
     assert "hl_mine" in keys and "show_moved" not in keys
     at.toggle(key="hl_mine").set_value(True).run()
     assert not at.exception
-    _go(at, "Coaches")
-    assert at.selectbox(key=f"coach_pick_{head}").value == head      # opens on them
+    assert "Coaches" not in _views(at)   # coaches have My schedule instead (Dec 2026)
+    _go(at, "My schedule")
     nk = f"nd_{head}"   # no-dates are set by the scheduling admins only (Nov 2026)
     assert not any(m.key == f"{nk}_days" for m in at.multiselect)
     assert not any(b.key == f"{nk}_add" for b in at.button)
