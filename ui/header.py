@@ -10,10 +10,9 @@ from scheduler.coach_load import two_places
 from scheduler.data import program_coach_conflicts, tournament_conflicts
 from scheduler.labels import set_program_shorts
 from scheduler.views import range_label, short_list_text
+from ui import nav
 from ui.common import cleaned_inputs, mine, plural, tournament_note
 from ui.flags import compute, flags_panel
-from ui.nav import ADMIN_ONLY, ALL_VIEWS, TAB_ACCESS, TAB_COURT, TAB_PUB, TAB_REVIEW
-from ui.nav import label as nav_label
 from ui.state import S
 
 
@@ -60,7 +59,8 @@ def warnings_box(alerts: list[dict], coach_view: bool = False):
     n_red = sum(a["show"] is st.error for a, _ in live)
     label = (plural(len(live), "warning") if live else "No warnings") + (f" · {n_red} to fix" if n_red else "") \
         + (f" · {len(hidden)} dismissed" if hidden else "")
-    with st.expander(label, expanded=bool(live), key="warnings_box", icon="🚩" if n_red else "⚠️"):
+    # Dec 2026: closed until opened, so the schedule is what you see first.
+    with st.expander(label, expanded=False, key="warnings_box", icon="🚩" if n_red else "⚠️"):
         for i, (a, left) in enumerate(live):
             a["show"](a["head"](len(left)) + "\n" + "\n".join(f"- {ln}" for ln in left)
                       + (f"\n\n{a['tail']}" if a["tail"] else ""))
@@ -85,9 +85,37 @@ def warnings_box(alerts: list[dict], coach_view: bool = False):
                 restore(lab)
 
 
+def status_banner(start, end, published: bool):
+    """Dec 2026: whether coaches can see the dates being worked on, hard to miss. Admins only
+    (coaches only ever see published dates)."""
+    if published:
+        st.markdown(f'<div class="cs-status cs-pub"><b>Published</b> · {range_label(start, end)} · coaches see '
+                    'these dates. Hand edits show up for them right away.</div>', unsafe_allow_html=True)
+    else:
+        st.markdown(f'<div class="cs-status cs-draft"><b>Draft</b> · {range_label(start, end)} · coaches can\'t '
+                    'see these practices until you publish them.</div>', unsafe_allow_html=True)
+
+
+def summary_numbers():
+    """The admins' summary numbers for the dates being worked on (the Build and Review pages)."""
+    result = S.result
+    if result is None or not result.ok:
+        return
+    m = result.metrics
+    c = st.columns(6)
+    c[0].metric("Practices", m["practices_scheduled"])
+    c[1].metric("Missed", m["missed_practices"], help="Practices short of each team's weekly target")
+    c[2].metric("Weekend practices", m["weekend_practices"])
+    c[3].metric("Wishlist 1st choice", f"{m['wishlist_pct']}%" if m["wishlist_pct"] is not None else "–",
+                help="Weekday practices matching the team's 1st-choice wishlist")
+    c[4].metric("Coach double-ups", m["double_ups"], help="A coach's teams back-to-back on the same day")
+    c[5].metric("On usual schedule", f"{m['on_pattern_pct']}%" if m.get("on_pattern_pct") is not None else "–",
+                help="Weekday practices on the team's usual day and time (break days in 2-hour blocks "
+                     "don't count)")
+
+
 def render():
     """Title and the section menu (records the chosen section), then numbers, flags and warnings."""
-    ME = S.ME
     VIEWER = S.VIEWER
     CAN = S.CAN
     inp = S.inp
@@ -95,16 +123,15 @@ def render():
     end = S.end
     time_limit = S.time_limit
     result = S.result
+    VIEW = S.VIEW
     st.header(st.session_state.project_name)
-    # The section menu sits right under the title, so it's in the same place on every page
-    # (above the numbers and warnings, which come and go).
-    VIEWS = [v for v in ALL_VIEWS if (CAN or v not in ADMIN_ONLY)
-             and (v != TAB_ACCESS or (ME is not None and VIEWER.can_manage_access and VIEWER.acting_as is None))]
-    if st.session_state.get("nav") not in VIEWS:
-        st.session_state.nav = VIEWS[0]
-    VIEW = st.radio("Section", VIEWS, key="nav", horizontal=True, label_visibility="collapsed",
-                    format_func=nav_label)
-    S.update(VIEW=VIEW)
+    if not CAN:
+        # Coaches' sections sit right under the title, the same place on every page (admins have
+        # theirs in the sidebar). On a phone the row scrolls sideways instead of wrapping.
+        with st.container(key="coach_nav"):
+            VIEW = st.radio("Section", S.VIEWS, key="nav", horizontal=True, label_visibility="collapsed",
+                            format_func=lambda v: nav.label(v, coach=True))
+        S.update(VIEW=VIEW)
 
     try:
         cleaned = cleaned_inputs(inp, start, end)
@@ -138,33 +165,21 @@ def render():
     alerts: list[tuple] = []
 
     if CAN and inp.teams.dropna(how="all").empty:
-        st.info("**Getting started:** 1) set up the locals in **Programs**, tournaments in "
-                "**Tournaments** and any weekends or school-break days in **Open days**; 2) **Import coaches' "
-                "spreadsheet** in the sidebar for the teams, no-dates and wishlists; 3) pick dates under "
-                "**Auto-schedule** in the sidebar.")
+        st.info("**Getting started:** 1) add the locals in **Programs**, tournaments in **Tournaments** and "
+                "school-break days in **Open days**; 2) on the **Build** page, import the coaches' spreadsheet, "
+                "then 3) pick dates and **Auto-schedule** them.")
     elif result is None:
-        if st.session_state.get("nav") not in ("Court view", "Calendar"):  # those show their own note
-            st.info("These dates aren't scheduled yet. Pick them under **Auto-schedule** in the sidebar to build "
-                    "their practices." if CAN else "These dates haven't been published yet.")
+        if VIEW not in (nav.TAB_COURT, nav.TAB_CAL, nav.TAB_MINE, nav.TAB_BUILD):  # those show their own note
+            st.info("These dates aren't scheduled yet. Pick them on the **Build** page to build their practices."
+                    if CAN else "These dates haven't been published yet.")
     elif not result.ok:
         st.error(f"No schedule found ({result.status}). Check for more teams than open courts, "
                  "or a coach whose no-dates block every slot.")
         result = None
     else:
         m = result.metrics
-        st.caption(f"**{range_label(start, end)}** (the scheduled dates you're looking at)"
-                   + ("" if st.session_state.get("published") else " · not published yet"))
-        if CAN and VIEW in (TAB_COURT, TAB_REVIEW, TAB_PUB):  # the admins' summary numbers, where they're used
-            c = st.columns(6)
-            c[0].metric("Practices", m["practices_scheduled"])
-            c[1].metric("Missed", m["missed_practices"], help="Practices short of each team's weekly target")
-            c[2].metric("Weekend practices", m["weekend_practices"])
-            c[3].metric("Wishlist 1st choice", f"{m['wishlist_pct']}%" if m["wishlist_pct"] is not None else "–",
-                        help="Weekday practices matching the team's 1st-choice wishlist")
-            c[4].metric("Coach double-ups", m["double_ups"], help="A coach's teams back-to-back on the same day")
-            c[5].metric("On usual schedule", f"{m['on_pattern_pct']}%" if m.get("on_pattern_pct") is not None else "–",
-                        help="Weekday practices on the team's usual day and time (break days in 2-hour blocks "
-                             "don't count)")
+        if CAN:
+            status_banner(start, end, bool(st.session_state.get("published")))
         short = result.shortfalls
         if len(short) and COACH_VIEW:
             short = short[short["team"].map(mine)]
@@ -235,17 +250,17 @@ def render():
             alerts.append(_alert(st.warning, "input", lambda n: f"**{plural(n, 'note')} about the input:**",
                                  list(result.warnings)))
         if m.get("status") == "FEASIBLE" and CAN:
-            st.caption(f"The solver hit its {time_limit}-second limit, so this is a good schedule but maybe not "
-                       "the best one. Raise the time limit in **Solver settings** for a better one.")
+            st.caption(f"The solver hit its {time_limit}-second limit, so this schedule is good but maybe not "
+                       f"the best. "
+                       "Raise the limit in **Solver settings** on the **Build** page.")
         if CAN and st.session_state.get("pending_prefs"):
             _pp = st.session_state.pending_prefs
             st.info(f"**Coaches changed preferences since the last build:** {'; '.join(_pp[-6:])}"
                     + (f" (+{len(_pp) - 6} more)" if len(_pp) > 6 else "")
-                    + ". Press **Rebuild these dates** in the sidebar to fit them in.")
+                    + ". Press **Rebuild these dates** on the **Build** page to fit them in.")
         if CAN and st.session_state.get("pending_rebuild"):
             st.info(f"**{st.session_state.pending_rebuild}** since the last build. Press **Rebuild these dates** "
-                    "in the sidebar "
-                    "when you're done making changes.")
+                    "on the **Build** page when you're done making changes.")
 
     flags_panel(key="flags_top", result=result)
 

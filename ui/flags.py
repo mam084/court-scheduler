@@ -137,9 +137,8 @@ def flags_panel(area: str | None = None, key: str = "flags", expanded: bool = Fa
             st.download_button("🖨 Print coverage flags", lambda: flags_print(p_flags, p_res, start, end, p_title),
                                f"coverage_flags_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html",
                                key=f"{key}_print",
-                               help="Every coach who needs coverage on these dates (tournaments, programs, and "
-                                    "practices that need a sub), with a line to write in who covers it. "
-                                    "Portrait. Open it in your browser, then print or save as PDF.")
+                               help="Every coach who needs coverage on these dates, with a line to write in who "
+                                    "covers it. Opens in your browser to print or save as PDF.")
         for f in open_:
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
             c1.markdown(f"🔴 **{f['when']}** · {f['text']}  \n<small>{f['tag']}</small>", unsafe_allow_html=True)

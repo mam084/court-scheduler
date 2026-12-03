@@ -91,7 +91,7 @@ The big family holidays (New Year's Day, July 4, Thanksgiving and the day after,
 
 
 - **Finding your way** (Nov 26, 2026): the section menu sits right under the title on every page, with an icon for each section, in the order people work: see the schedule (Court view, Calendar, Coaches), change it (Edit practices, Privates, Requests), set up the club (Programs, Tournaments, Open days, Pecking order, Inputs), then publish and check (Publish, Review). The admins' summary numbers (Practices, Missed, Wishlist 1st choice…) show on Court view, Review and Publish only. **Programs** is split into tabs (Current programs first, then Edit, Add or cancel one session, Add), **Publish** into *Publish & changes* and *Google Calendar*, and **Inputs** has a tab per sheet.
-- **One schedule, one calendar:** the club has one schedule, and the court view and calendar move through every date with ◀ ▶, a date to jump to and **Today** (no picking which dates to look at). Practices are built a run of dates at a time: under **Auto-schedule** in the sidebar, pick the dates (it fills in the ones being looked at) and press **Auto-schedule these dates** (**Rebuild these dates** for dates already scheduled). Nothing is scheduled until that's pressed. Scheduling over dates that are already scheduled takes them out of their old run (the rest of it stays) and starts from the practices already there. Dates not scheduled yet show their programs, tournaments and open days. Each run keeps its own published versions; Publish and Review pick which one. Everything saves automatically.
+- **One schedule, one calendar:** the club has one schedule, and the court view and calendar move through every date with ◀ ▶, a date to jump to and **Today** (no picking which dates to look at). Practices are built a run of dates at a time: on the **Build** page, pick the dates (it fills in the ones being looked at) and press **Auto-schedule these dates** (**Rebuild these dates** for dates already scheduled). Nothing is scheduled until that's pressed. Scheduling over dates that are already scheduled takes them out of their old run (the rest of it stays) and starts from the practices already there. Dates not scheduled yet show their programs, tournaments and open days. Each run keeps its own published versions; Publish and Review pick which one. Everything saves automatically.
 - **Getting new dates ready:** set up the locals in **Programs**, tournaments, and any weekends or break days in **Open days**, then **Import coaches' spreadsheet** and pick the dates under **Auto-schedule**.
 
 - **Court view:** courts as rows and days as columns (Sunday–Saturday), with each practice, its time and its coaches in the box, privates, and a dashed **Open** box for every free court time. **Printable weeks · paper style** prints the club's board layout: each court box lists every timeslot of the day as a line, filled in where something's booked and blank where it's open (room to write privates and changes in), with tournaments and closures under each date. Every printable page has a **Print** button at the top. **Printable weeks · color** downloads every week on one page (with *Show open court times* on, each open court time prints with a line to write a name in); each week prints on two landscape pages (courts 1–4, then courts 5–7 and the practice court). Colors show age group, and a stripe shows the club. It shows one week at a time (the weekly template view was removed in Nov 2026), including open weekends, makeups and closures. You can also highlight a club, team or coach; a signed-in coach has a **Highlight my practices** toggle for their teams and the programs they work, and **Show program coaches** lists who's working each program (also on the Calendar). Tournaments are listed under their day's name, and a weekend day with a local tournament is shown even when it isn't open for practices.
@@ -148,7 +148,7 @@ The table (`court_scheduler_projects`) is created automatically on first run, wi
 
 ## Input spreadsheet
 
-One `.xlsx` with these sheets. Download a filled-in example from the app's sidebar, or see [`data/sample_input.xlsx`](data/sample_input.xlsx).
+One `.xlsx` with these sheets. Download a blank template from the app's **Build** page, or see [`data/sample_input.xlsx`](data/sample_input.xlsx).
 
 | Sheet | Columns |
 |---|---|
@@ -186,17 +186,19 @@ ui/                     the Streamlit app (its __init__ docstring walks through 
   state.py              S: what this page run knows (inputs, dates, result, who's looking), per visitor
   setup.py              password / Google sign-in, the database, the club's Google account
   session.py            the club's one schedule and its runs of dates; autosave
-  sidebar.py            Auto-schedule some dates, import, solver settings
+  sidebar.py            who's signed in, View as, the admins' grouped menu
+  nav.py                the sections, their order and who sees them
+  style.py              the draft/published banner, menu and phone-only styles
+  agenda.py             day-by-day lists (My schedule)
   build.py              these dates' inputs and settings; runs the solver when asked
-  header.py             title, summary numbers, warnings, the section menu
+  header.py             title, the coaches' section menu, draft/published banner, warnings
   flags.py              coverage flags (resolvable)
   dates.py              which dates the court view and calendar show (every date, preview)
   edits.py              hand edits, coaches' preferences, change requests (shared by several tabs)
   common.py             small shared helpers (wording, pickers, email)
-  nav.py                the sections and who sees them
-  tabs/                 one module per section, each with render(): court_view, calendar_view, edit,
-                        requests, programs, tournaments, open_days, privates, coaches, pecking,
-                        publish, review, inputs, access
+  tabs/                 one module per section, each with render(): my_schedule, court_view,
+                        calendar_view, edit, requests, programs, tournaments, open_days, privates,
+                        coaches, pecking, build_page, publish, review, inputs, access
 scheduler/              the scheduling engine, usable without Streamlit
   data.py               input tables, parsing, validation (clean), spreadsheet import/merge
   solver.py             two-stage CP-SAT scheduler (solve)

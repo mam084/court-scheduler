@@ -50,8 +50,8 @@ def conflict_banner():
     """Shown after a save was stopped because another admin changed the schedule meanwhile."""
     if not st.session_state.get("save_conflict"):
         return
-    st.error("**Your last change wasn't saved.** Someone else changed the schedule while you had it open, "
-             "and saving would have undone their change. Get the latest schedule, then redo your change.")
+    st.error("**Your last change wasn't saved.** Someone else changed the schedule while you had it open. "
+             "Get the latest schedule, then redo your change.")
     c1, c2, _ = st.columns([2, 2, 3])
     if c1.button("Get the latest schedule", type="primary", key="conflict_reload", width="stretch"):
         st.session_state.pop("save_conflict", None)

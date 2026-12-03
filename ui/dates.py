@@ -334,17 +334,16 @@ def where_note(a: date, b: date, gaps: list[date]):
     for _k, s_, e_, days in not_built_open_days(a, b):
         st.warning(f"**{', '.join(f'{d:%a %b %-d}' for d in days[:6])}{' …' if len(days) > 6 else ''}** "
                    f"{'was' if len(days) == 1 else 'were'} opened after {range_label(s_, e_)} was scheduled, so "
-                   "no practices are on "
-                   + ("it" if len(days) == 1 else "them")
-                   + (" yet. Press **Rebuild these dates** in the sidebar to use "
-                      + ("it." if len(days) == 1 else "them.") if S.CAN else " yet."))
+                   "no practices are there yet."
+                   + (" **Rebuild these dates** on the **Build** page to use "
+                      + ("it." if len(days) == 1 else "them.") if S.CAN else ""))
     rs = [r for r in runs() if r[1] <= b and a <= r[2]]
     bits = [range_label(s_, e_) + ("" if is_published(k) else " (not published)") for k, s_, e_ in rs]
     if gaps and not rs:
-        st.caption(("**Not scheduled yet:** programs, tournaments and open days only."
-                    " Pick these dates under **Auto-schedule** in the sidebar to add practices.") if S.CAN else
-                   "**Not published yet:** programs, tournaments and open days only. Practices show up here "
-                   "once these dates are published.")
+        st.caption(("**Not scheduled yet:** programs, tournaments and open days only. Schedule these dates on the "
+                    "**Build** page.") if S.CAN else
+                   "**Not published yet:** programs, tournaments and open days only. Practices show up once "
+                   "these dates are published.")
     elif gaps:
         st.caption(f"Scheduled with {' and '.join(bits)}. "
                    f"{range_label(min(gaps), max(gaps))} isn't "
@@ -355,7 +354,9 @@ def where_note(a: date, b: date, gaps: list[date]):
 
 def _picker(prefix: str, back, fwd, title: str):
     """The week's (or month's) name on the left, and compact ◀ date ▶ Today controls on the right."""
-    c4, c0, c1, c2, c3 = st.columns([4, 0.6, 1.6, 0.6, 0.9], vertical_alignment="bottom")
+    # (keyed so a phone keeps the controls on one row under the title: see ui/style.py)
+    c4, c0, c1, c2, c3 = st.container(key=f"picker_{prefix}").columns([4, 0.6, 1.6, 0.6, 0.9],
+                                                                     vertical_alignment="bottom")
     c4.markdown(f"#### {title}")
     c0.button(":material/chevron_left:", key=f"{prefix}_prev", on_click=back[0], args=back[1], help=back[2],
               width="stretch")

@@ -88,8 +88,8 @@ def email_practices(ver: dict, coaches: list[str], only_me: bool, progress=None)
 def _main():
     """Publishing a version and what changed since."""
     start, end, published, result, cleaned, MY_COACH = S.start, S.end, S.published, S.result, S.cleaned, S.MY_COACH
-    st.markdown("Publish the schedule when you send it to coaches. Later rebuilds keep practices where the "
-                "published version had them where possible, and this page lists everything that changed since.")
+    st.markdown("Publish when you send the schedule to coaches. Later rebuilds keep practices where the published "
+                "version had them when possible, and this page lists what changed since.")
     if result is None:
         st.caption("Build the schedule first.")
     else:
@@ -261,10 +261,9 @@ def _calendars():
     end = S.end
     published = S.published
     cleaned = S.cleaned
-    st.markdown("Push a published version to the club's Google Calendars: each team's calendar gets its practices "
-                "and tournaments, each club calendar gets every practice and tournament on that side, and each "
-                "program's calendar gets its sessions. Only events this app made are ever changed or removed; "
-                "anything added by hand is left alone.")
+    st.markdown("Send a published version to the club's Google Calendars: team calendars get their practices and "
+                "tournaments, club calendars everything on their side, program calendars their sessions. Only "
+                "events this app made are changed or removed; anything added by hand is left alone.")
     client, g_cals = None, []
     conn_ = g_conn()
     if gsvc.can_calendar(conn_):
@@ -370,10 +369,8 @@ def _calendars():
                                     "leaving every other calendar alone.")
         d0, d1, add_only, skip_taken, no_delete = _push_options("cal", start, end)
         extras = st.toggle("Include programs and tournaments", value=False, key="cal_extras",
-                           help="Off: only team practices are sent (to team and club calendars), and program "
-                                "calendars aren't touched. Programs and tournaments already on the calendars stay as "
-                                "they are, including any this app added before. On: programs and tournaments are "
-                                "sent too.")
+                           help="Off: only team practices are sent; program calendars and programs and tournaments "
+                                "already on the calendars stay as they are. On: programs and tournaments are sent too.")
         if not extras:
             links = {k: v for k, v in links.items() if k[0] != "Program"}
         if only_:
@@ -445,11 +442,9 @@ def _program_runs(client):
     progs = sorted({lp.name for lp in cleaned.locals if ("Program", lp.name) in links
                     or lp.side in ("Girls", "Boys", "Both")})
     st.markdown("**Programs over their whole run**")
-    st.caption("Sends a program's sessions from its start date to its end date (from **Programs**), even past "
-               "the dates you've scheduled: a spring league from December to March goes on in one go. It goes on "
-               "the program's own calendar and its side's club calendar (girls SDVBC, boys Seaside, both on "
-               "both); nothing else on the club calendars is touched. Cancelled sessions, closures and the big "
-               "holidays are left off.")
+    st.caption("Sends a program's sessions from its start to its end date, even past the dates you've "
+               "scheduled (a December–March league goes on in one go), to its own calendar and its side's club "
+               "calendar. Cancelled sessions, closures and holidays are left off.")
     if not progs:
         st.caption("Link a program's calendar under **Calendar links** first.")
         return
@@ -527,16 +522,14 @@ def _push_options(key: str, lo, hi):
         d0, d1 = d1, d0
     modes = ["Only add what's missing", "Add and fix (never remove)", "Full sync (add, fix and remove)"]
     mode = st.radio("What to change", modes, key=f"{key}_mode", horizontal=True,
-                    help="Only add: nothing already on the calendars changes, including events this app added "
-                         "before. Add and fix: also updates the app's own events to match the schedule (e.g. "
-                         "taking courts off program events), but never removes one. Full sync: also removes the "
-                         "app's events that aren't on the schedule any more. Events added by hand are never "
-                         "changed or removed.")
+                    help="Only add: nothing already on the calendars changes. Add and fix: also updates this app's "
+                         "events to match the schedule, but never removes one. Full sync: also removes this app's "
+                         "events that are no longer on the schedule. Events added by hand are never touched.")
     add_only, no_delete = mode == modes[0], mode == modes[1]
     skip = st.toggle("Skip times that already have an event added by hand", value=True,
                      disabled=not (add_only or no_delete), key=f"{key}_skip",
-                     help="Doesn't add an event where that calendar already has one, made by hand, starting at the "
-                          "same time (or the same day for all-day events), so nothing gets doubled up.")
+                     help="Skips an event where that calendar already has a hand-made one at the same time (or day, "
+                          "for all-day events), so nothing is doubled up.")
     return d0, d1, add_only, bool(skip and (add_only or no_delete)), no_delete
 
 
@@ -567,11 +560,10 @@ def _automatic(client):
     opts = autosync.settings(store)
     with st.container(border=True):
         st.markdown("**Automatic updates**")
-        st.caption("Keeps the linked calendars matching the schedule on **published** dates, including hand edits "
-                   "and approved requests made since publishing: every evening around 5 PM, and for a team "
-                   "as soon as one of its coach's requests is approved. Unpublished dates are never sent, and "
-                   "only events this app made are changed. Try a manual sync below (test mode first) before "
-                   "turning this on.")
+        st.caption("Keeps the linked calendars matching **published** dates, hand edits and approved requests "
+                   "included: every evening around 5 PM, and right after a coach's request is approved. "
+                   "Unpublished dates are never sent, and only this app's events change. Try a manual sync below "
+                   "(test mode first) before turning this on.")
         c1, c2 = st.columns(2)
         on = c1.toggle("Update Google Calendar automatically", value=opts["on"], key="auto_cal_on")
         extras = c2.toggle("Include programs and tournaments", value=opts["extras"], key="auto_cal_extras",
@@ -586,10 +578,10 @@ def _automatic(client):
         first = autosync.sync_from(store)
         c3, c4 = st.columns([1, 2])
         new_first = c3.date_input("Only send dates from", value=first, format="MM/DD/YYYY", key="auto_cal_from",
-                                  help="Automatic updates and \u201cUpdate every calendar now\u201d leave every date "
-                                       "before this alone: nothing is added, changed or removed there. Use it for "
-                                       "weeks that were scheduled some other way and are already on the calendars "
-                                       "by hand. Clear it to send every published date.")
+                                  help="Automatic updates and \u201cUpdate every calendar now\u201d leave every "
+                                       "date before this "
+                                       "alone. Use it for weeks already put on the calendars by hand. Clear it "
+                                       "to send every published date.")
         c4.caption("Earlier published dates stay in the app but never go to Google Calendar. "
                    + (f"Now sending from **{first:%a %b %-d}**." if first else "Now sending every published date."))
         if new_first != first:
@@ -631,9 +623,9 @@ def _remove_dates(client):
     from scheduler import autosync
     store, VIEWER, SECRETS = S.store, S.VIEWER, S.SECRETS
     with st.expander("Take the app's events off some dates"):
-        st.caption("Removes every event this app put on the linked calendars (team, club and program) that "
-                   "starts on these dates. Events added by hand are never touched. To keep them from coming "
-                   "back, set **Only send dates from** above to the day after.")
+        st.caption("Removes every event this app put on the linked calendars that starts on these dates. Events "
+                   "added by hand are never touched. To keep them from coming back, set **Only send dates from** "
+                   "above to the day after.")
         c1, c2 = st.columns(2)
         d0 = c1.date_input("From", key="rm_from", format="MM/DD/YYYY")
         d1 = c2.date_input("Through", key="rm_to", format="MM/DD/YYYY")

@@ -18,11 +18,10 @@ from ui.state import S
 def render():
     """Tournaments section."""
     inp, start, cleaned = S.inp, S.start, S.cleaned
-    st.markdown("**Local** tournaments are hosted here and take over their courts until 7 PM, or earlier if they "
-                "end early (7:20 practices still "
-                "happen), along with the coaches working them. "
-                "**Travel** tournaments don't use our courts, but the teams going can't practice those days, "
-                "avoid the days right before and after, and get priority for their two practices that week.")
+    st.markdown("**Local** tournaments take their courts and the coaches working them until 7 PM, or earlier if "
+                "they end early (7:20 practices still happen). **Travel** tournaments don't use our courts, but "
+                "the teams going don't practice those days or the day after, avoid the day before, and get "
+                "priority for their practices that week.")
     team_list = cleaned.teams if cleaned else []
     clubs = sorted({t.club for t in team_list if t.club})
     ages_all = sorted({t.age for t in team_list})
@@ -169,7 +168,7 @@ def render():
     _tough_weeks(clubs, ages_all, [t.name for t in team_list])
 
     st.subheader("Tournaments")
-    flags_panel("tournament", key="flags_tourn", expanded=True)
+    flags_panel("tournament", key="flags_tourn")
     if inp.tournaments.empty:
         st.caption("None yet.")
     else:
@@ -207,10 +206,10 @@ def _tough_weeks(clubs: list, ages_all: list, team_names: list):
     practice that week, made up next to it, and/or 3 teams can share 2 courts that week."""
     inp = S.inp
     st.subheader("Tough weeks")
-    st.caption("For a week that's hard to fit, like the one right after a big tournament. Pick the teams it's "
-               "for, then let them have **one less practice** that week, made up the week before or after, "
-               "and/or **allow 3 teams on 2 courts** that week. 3 teams on 2 courts is then used to avoid "
-               "back-to-back days and weekend practices, not only as a last resort. The dates rebuild with it.")
+    st.caption("For a hard week, like the one right after a big tournament. Pick the teams, then allow **one "
+               "less practice** (made up the week before or after) and/or **3 teams on 2 courts**, which is then "
+               "used to avoid back-to-back days and weekends, not just as a last resort. The dates rebuild "
+               "with it.")
     tw = getattr(inp, "tough_weeks", None)
     tw = tw.dropna(how="all") if isinstance(tw, pd.DataFrame) else pd.DataFrame(columns=COLUMNS["ToughWeeks"])
     _v = st.session_state.get("locals_ver", 0)

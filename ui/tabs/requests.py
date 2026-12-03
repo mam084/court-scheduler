@@ -117,8 +117,7 @@ def _review(req: dict) -> tuple[bool, dict | None]:
         elif want:
             st.warning(f"Court {want} is taken then ({used.get(want, 'booked')}).")
         if not free:
-            st.error(f"No court is open {d:%a %b %-d} at {slot}, so approving would push another team out. "
-                     "Decline it with a note (e.g. another time that's open).")
+            st.error(f"No court is open {d:%a %b %-d} at {slot}. Decline it with a note (e.g. an open time).")
             court = None
         elif not (want and want in free):
             court = st.selectbox("Put it on", free, format_func=lambda c: f"Court {c}", key=f"rq_court_{rid}",
@@ -244,12 +243,9 @@ def render():
     store, VIEWER, CAN = S.store, S.VIEWER, S.CAN
     me_email = VIEWER.person.email if VIEWER.person else ""
     if CAN:
-        st.markdown("Coaches' requests: moves, extra practices, cancellations and privates (new, changed or "
-                    "cancelled). Each move, extra "
-                    "practice or private shows where it would go on that week's courts. **Approve** puts it on "
-                    "an open court (it never pushes out "
-                    "anything already there) and emails the coach; **Decline** emails them your note. Nobody "
-                    "approves their own request.")
+        st.markdown("Coaches' requests, grouped by coach. Each one shows where it would go on that week's courts. "
+                    "**Approve** puts it on an open court (never pushing anything out) and emails the coach; "
+                    "**Decline** emails them your note. Nobody approves their own request.")
         conn_ = g_conn()
         if not gsvc.can_email(conn_):
             st.caption("Email isn't connected yet (Access → Google connection), so nobody gets emailed for now.")
@@ -289,9 +285,8 @@ def render():
                     "By": r["decided_by"], "Note": r["decision_note"]} for r in done_]),
                     hide_index=True, width="stretch")
     else:
-        st.markdown("Your requests. Ask for a move, extra practice or cancellation in **Edit practices**, and for a "
-                    "private, or to change or cancel one, in **Privates**. You'll get an email when a scheduling "
-                    "admin decides.")
+        st.markdown("Your requests and what was decided. Ask for practice changes in **Ask for a change**, and for "
+                    "privates in **Privates**.")
         mine_ = store.requests(email=me_email) if me_email else []
         if not mine_:
             st.caption("No requests yet.")

@@ -15,7 +15,7 @@ HIDDEN_COLUMNS = {"Locals": ("on_site",)}
 def render():
     """Inputs section."""
     inp = S.inp
-    st.markdown("Edit any table, then press **Rebuild these dates** in the sidebar. "
+    st.markdown("Edit any table, then press **Rebuild these dates** on the **Build** page. "
                 "Download the tables as a spreadsheet to keep your changes.")
     st.download_button("Download inputs (Excel)", inp.to_excel_bytes, "club_inputs.xlsx")
     help_ = {

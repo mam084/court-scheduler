@@ -51,7 +51,7 @@ def render():
         start, end = dates.download_range("cal", (min(first, span[0]), max(last, span[1])) if span
                                           else (first, last))
         st.caption("Downloads what's shown above" + (f" ({', '.join(sorted(hl))})" if hl else " (everyone)")
-                   + " for these dates. Dates not scheduled yet have their programs only.")
+                   + " for these dates. Dates not scheduled yet have programs only.")
         who = ("_" + "_".join(sorted(hl))) if hl else ""
         fname = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"calendar{who}_{start:%Y%m%d}-{end:%Y%m%d}")
         title = f"{st.session_state.get('project_name') or 'Practice calendar'}"
@@ -70,19 +70,16 @@ def render():
         d1.download_button("Export to personal calendar (.ics)",
                            lambda: calendar_ics(_win(), hl or None, show_locals, title), f"{fname}.ics",
                            mime="text/calendar", width="stretch",
-                           help="A calendar file for your own calendar. Google Calendar: Settings → Import & "
-                                "export → Import. Apple Calendar or Outlook: open the file. Tip: import into a new "
-                                "calendar (e.g. 'Club practices') so it's easy to remove and re-import after "
-                                "changes.")
+                           help="A file for your own calendar app. Google Calendar: Settings → Import & export → "
+                                "Import. Tip: import into a new calendar so it's easy to replace after changes.")
         p1, p2 = st.columns(2)
         p1.download_button("Printable calendar · color", type="primary", width="stretch",
                            data=lambda: (lambda r: calendar_pretty_html(
                                r.assignments, start, end, closures, hl or None, show_locals, r.weekend_dates,
                                r.tournaments, title).encode())(_win()),
                            file_name=f"{fname}_color.html", mime="text/html",
-                           help="The good-looking one: every practice in its age color with its court and "
-                                "coaches written out, tournaments with their teams. One week per landscape "
-                                "page. Opens in your browser; print it or save it as a PDF.")
+                           help="Every practice in its age color with court and coaches, tournaments with their teams. "
+                                "One week per landscape page. Opens in your browser to print or save as PDF.")
         p2.download_button("Printable calendar · one page a month",
                            lambda: (lambda r: calendar_print_html(
                                r.assignments, start, end, closures, hl or None, show_locals, r.weekend_dates,
@@ -104,9 +101,8 @@ def render():
                                    _win(), closures, order, title_, sections, coaches, _before).encode(),
                                f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html", key="team_print_cal",
                                width="stretch",
-                               help="Like the handwritten sheet: each team's coaches, then the dates it practices "
-                                    "across in date order, tournament days circled. Starts with the week before "
-                                    "(greyed) and ends with each team's next tournament. One portrait page.")
+                               help="Like the handwritten sheet: each team's coaches and practice dates, tournament "
+                                    "days circled, from the week before to the next tournament. One portrait page.")
             e2.download_button("Every team's dates (Excel)", lambda: team_dates_excel(
                                    _win(), closures, order, title_, sections),
                                f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", key="team_dates_cal", width="stretch",

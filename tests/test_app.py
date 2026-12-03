@@ -31,11 +31,35 @@ def _save(store, name, seed, pid=None, publish=False):
     return pid
 
 
+def _go(at, view):
+    """Open a section: the admins' sidebar menu or the coaches' row at the top (both keep it in "nav")."""
+    at.session_state["nav"] = view
+    return at.run()
+
+
+def _press_build(at, *keys):
+    """Press buttons on the Build page (Auto-schedule moved there from the sidebar, Dec 2026), then go
+    back to the section that was open."""
+    back = at.session_state["nav"] if "nav" in at.session_state else None  # noqa: SIM401 (AppTest state)
+    if back != "Build":
+        _go(at, "Build")
+    for k in keys:
+        at.button(key=k).click().run()
+    if back not in (None, "Build"):
+        _go(at, back)
+    return at
+
+
 def _auto_schedule(at, a, b):
-    """Pick dates under Auto-schedule in the sidebar and press it."""
-    at.sidebar.date_input(key=next(w.key for w in at.sidebar.date_input if w.key.startswith("as_from"))).set_value(a)
-    at.sidebar.date_input(key=next(w.key for w in at.sidebar.date_input if w.key.startswith("as_to"))).set_value(b)
-    at.sidebar.button(key="as_go").click().run()
+    """Pick dates under Auto-schedule on the Build page and press it."""
+    back = at.session_state["nav"] if "nav" in at.session_state else None  # noqa: SIM401 (AppTest state)
+    if back != "Build":
+        _go(at, "Build")
+    at.date_input(key=next(w.key for w in at.date_input if w.key.startswith("as_from"))).set_value(a)
+    at.date_input(key=next(w.key for w in at.date_input if w.key.startswith("as_to"))).set_value(b)
+    at.button(key="as_go").click().run()
+    if back not in (None, "Build") and not at.exception and not len(at.error):  # keep a problem on screen
+        _go(at, back)
     return at
 
 
@@ -60,7 +84,7 @@ def test_one_schedule_is_one_calendar(db):
     periods = all_periods(db.get(pid)["payload"])
     assert set(periods) == {"2026-11-01_2026-11-30", "2026-12-05_2026-12-20"}
     # Back a few weeks on the court view: November's schedule, still as it was.
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     for _ in range(3):
         next(b for b in at.button if b.key == "cv_prev").click().run()
     assert not at.exception
@@ -102,7 +126,7 @@ def test_link_reopens_schedule_with_its_programs(db):
 
 def _views(at) -> list[str]:
     """The section menu's sections (its labels without their icons)."""
-    return [o.split(" ", 1)[1] if o.startswith(":material/") else o for o in at.radio(key="nav").options]
+    return list(at.session_state["_nav_views"])
 
 
 def test_every_section_renders_and_publish_flow(db):
@@ -114,18 +138,17 @@ def test_every_section_renders_and_publish_flow(db):
     assert not at.exception
     views = _views(at)
     for v in views:
-        at.radio(key="nav").set_value(v).run()
+        _go(at, v)
         assert not at.exception, (v, at.exception)
         assert at.session_state["nav"] == v   # stays on the chosen section
     # Publish, then the version is saved with the schedule.
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     assert not at.exception
     assert at.session_state["nav"] == "Publish"
     assert len(db.get(pid)["payload"]["published"]) == 1
     # Rebuild: published dates are locked, so it asks first; then keeps the published schedule.
-    at.sidebar.button(key="as_go").click().run()
-    at.sidebar.button(key="as_replan").click().run()
+    _press_build(at, "as_go", "as_replan")
     assert not at.exception
     assert at.session_state["result"].metrics["moved_from_previous"] == 0
     assert any("No changes" in s.value for s in at.success)
@@ -137,7 +160,7 @@ def test_program_edits_stay_on_programs_and_can_wait_for_rebuild(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     at.toggle(key="prog_autobuild").set_value(False).run()
     before = at.session_state["result"]
     pick = next(s for s in at.selectbox if s.key and s.key.startswith("edit_pick_"))
@@ -152,7 +175,7 @@ def test_program_edits_stay_on_programs_and_can_wait_for_rebuild(db):
     assert at.session_state["result"] is before          # no rebuild yet
     if "pending_rebuild" in at.session_state:            # the change lands on a practice: waits for a rebuild
         assert at.session_state["pending_rebuild"] == "Programs changed"
-        at.sidebar.button(key="as_go").click().run()
+        _press_build(at, "as_go")
         assert at.session_state["result"] is not before
         assert "pending_rebuild" not in at.session_state
     else:                                                # it moves no practice: nothing to rebuild
@@ -176,7 +199,7 @@ def test_suggest_a_preference_adds_wish_and_not_preferred(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.radio(key="ed_mode").set_value("Suggest a preference").run()
     team = at.selectbox(key="ed_team").value
     n_wish, n_avail = len(at.session_state["inp"].wishlist), len(at.session_state["inp"].availability)
@@ -210,7 +233,7 @@ def test_pecking_order_page_and_calendar_downloads(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Pecking order").run()
+    _go(at, "Pecking order")
     assert not at.exception
     teams = at.session_state["inp"].teams
     first = str(teams["team"].iloc[0])
@@ -231,7 +254,7 @@ def test_pecking_order_page_and_calendar_downloads(db):
     saved = db.get(pid)["payload"]["inputs"]["Teams"]
     assert any(r["team"] == first and r["rank"] == f"{age}-2" for r in saved)
     # Calendar page shows the three downloads.
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     assert not at.exception
     labels = [d.proto.label for d in at.get("download_button")]
     assert {"Export to personal calendar (.ics)", "Printable calendar · color", "Printable calendar · one page a month",
@@ -244,7 +267,7 @@ def test_hand_placed_practice_can_be_moved_again_and_removed(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     team = at.selectbox(key="ed_team").value
     at.radio(key="ed_mode").set_value("Move a practice").run()
 
@@ -277,14 +300,14 @@ def test_restore_published_version_button(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     v1 = db.get(pid)["payload"]["published"][0]
     key = lambda df: set(zip(df["name"], df["date"].map(str), df["slot"], df["court"].map(int)))  # noqa: E731
     want = {(p["name"], p["date"], p["slot"], int(p["court"])) for p in v1["practices"]}
     # Rebuild from scratch so the schedule drifts away from v1.
     at.session_state["keep_prev"] = False
-    at.sidebar.button(key="as_go").click().run()
+    _press_build(at, "as_go")
     at.session_state["keep_prev"] = True
     at.run()
     assert not at.exception, at.exception
@@ -314,6 +337,7 @@ def test_replacing_inputs_keeps_programs(db, tmp_path):
     at.query_params["project"] = pid
     at.run()
     assert not at.exception
+    _go(at, "Build")   # the import is on the Build page (Dec 2026)
     assert any(c.label == "Also replace programs and tournaments" and c.value is False for c in at.checkbox)
     # What the replace button does, with a spreadsheet that has no Locals sheet.
     from scheduler.data import keep_programs
@@ -335,7 +359,7 @@ def _open(db, name, seed):
 
 def test_book_a_private_and_it_saves(db):
     at, pid = _open(db, "Privates", 10)
-    at.radio(key="nav").set_value("Privates").run()
+    _go(at, "Privates")
     coach = at.selectbox(key="pv_coach").options[0]
     at.selectbox(key="pv_coach").set_value(coach).run()
     assert at.radio(key="pv_type").value == "Player"     # a player private is the default
@@ -358,7 +382,7 @@ def _free_time(at, team, day):
 
 def test_add_extra_practice_and_three_a_week(db):
     at, _ = _open(db, "Extras", 11)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     team = at.selectbox(key="ed_team").value
     at.radio(key="ed_mode").set_value("Add a practice").run()
     at.date_input(key="ed_ad").set_value(date(2026, 11, 4)).run()   # a Wednesday
@@ -381,7 +405,7 @@ def test_add_extra_practice_and_three_a_week(db):
 
 def test_cancel_one_program_session(db):
     at, _ = _open(db, "One session", 12)
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     prog = next(s for s in at.selectbox if s.key and s.key.startswith("one_prog_")).value
     d = next(s for s in at.selectbox if s.key and s.key.startswith("one_cancel_")).options[0]
     next(b for b in at.button if b.label == "Cancel this session").click().run()
@@ -400,7 +424,7 @@ def test_cancel_one_program_session(db):
 def test_change_one_program_session(db):
     """Nov 30, 2026: change one session's courts in place (and undo it)."""
     at, _ = _open(db, "One session", 12)
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     prog = next(s for s in at.selectbox if s.key and s.key.startswith("one_prog_")).value
     at.radio(key=next(r.key for r in at.radio if r.key and r.key.startswith("one_mode_"))) \
         .set_value("Change a session").run()
@@ -455,15 +479,15 @@ def test_first_sign_in_seeds_admins_and_coach_sees_limited_app(db, monkeypatch):
     assert "Review" not in views                                     # admins only
     assert not any(b.key == "as_go" for b in at.button)
     # Not linked yet: can't edit any team.
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     assert any("isn't linked" in i.value for i in at.info)
     # Linked to a head coach: only their teams, preferences only.
     db.save_user("newcoach@sdvbc.org", "New", head)
     at, _ = _as(db, monkeypatch, "newcoach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     assert team in at.selectbox(key="ed_team").options
-    assert at.radio(key="ed_mode").options == ["Ask to move a practice", "Ask for an extra practice",
-                                               "Ask to cancel a practice"]   # no preferences (Nov 2026)
+    # no preferences (Nov 2026); shown as short words (Dec 2026)
+    assert at.radio(key="ed_mode").options == ["Move", "Add one", "Cancel"]
 
 
 def test_coach_sees_no_every_team_prints(db, monkeypatch):
@@ -473,13 +497,13 @@ def test_coach_sees_no_every_team_prints(db, monkeypatch):
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
     for page in ("Court view", "Calendar"):
-        at.radio(key="nav").set_value(page).run()
+        _go(at, page)
         assert not at.exception, at.exception
         labels = [d.proto.label for d in at.get("download_button")]
         assert not any(lab.startswith("Every team's dates") for lab in labels), (page, labels)
     assert "Export to personal calendar (.ics)" in labels
-    at.radio(key="nav").set_value("Coaches").run()
-    assert "Export to personal calendar (.ics)" in [d.proto.label for d in at.get("download_button")]
+    _go(at, "My schedule")   # coaches have My schedule instead of Coaches (Dec 2026)
+    assert "Export these to my calendar (.ics)" in [d.proto.label for d in at.get("download_button")]
 
 
 def test_coach_cannot_set_preferences(db, monkeypatch):
@@ -488,7 +512,7 @@ def test_coach_cannot_set_preferences(db, monkeypatch):
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.selectbox(key="ed_team").set_value(team).run()
     assert "Suggest a preference" not in at.radio(key="ed_mode").options
     assert not any(m.key == f"pref_{team}_pd" for m in at.multiselect)
@@ -499,12 +523,12 @@ def test_app_admin_can_view_as_and_manage_access(db, monkeypatch):
     at, pid = _as(db, monkeypatch, "matthew@sdvbc.org", seed=23)
     views = _views(at)
     assert "Access" in views and "Programs" not in views          # app admin only, not scheduling admin
-    at.radio(key="nav").set_value("Access").run()
+    _go(at, "Access")
     assert not at.exception
     at.selectbox(key="view_as").set_value("Scheduling admin").run()
     views = _views(at)
     assert "Programs" in views and "Access" not in views   # View as shows exactly what that role sees
-    assert any(b.key == "as_go" for b in at.button)
+    assert "Build" in views                                # Auto-schedule is on the Build page (Dec 2026)
     at.selectbox(key="view_as").set_value("Myself").run()
     assert "Access" in _views(at)
 
@@ -542,7 +566,7 @@ def test_access_tab_shows_outside_people(db, monkeypatch):
     access.set_guest(db, "jane@gmail.com", True)
     db.save_user("bob@gmail.com", "Bob", "")
     at, _ = _as(db, monkeypatch, "matthew@sdvbc.org", seed=23)
-    at.radio(key="nav").set_value("Access").run()
+    _go(at, "Access")
     assert not at.exception
     assert any("Outside (non-club)" in c.value for c in at.caption)
 
@@ -559,13 +583,13 @@ def test_coach_cannot_add_no_dates_and_sees_only_their_things(db, monkeypatch):
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
     assert "Access" not in _views(at)
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     keys = {t.key for t in at.toggle}
     assert "hl_mine" in keys and "show_moved" not in keys
     at.toggle(key="hl_mine").set_value(True).run()
     assert not at.exception
-    at.radio(key="nav").set_value("Coaches").run()
-    assert at.selectbox(key=f"coach_pick_{head}").value == head      # opens on them
+    assert "Coaches" not in _views(at)   # coaches have My schedule instead (Dec 2026)
+    _go(at, "My schedule")
     nk = f"nd_{head}"   # no-dates are set by the scheduling admins only (Nov 2026)
     assert not any(m.key == f"{nk}_days" for m in at.multiselect)
     assert not any(b.key == f"{nk}_add" for b in at.button)
@@ -577,7 +601,7 @@ def test_admin_adds_a_coachs_no_date(db, monkeypatch):
     head, _ = _head_of_first_team(db, pid)
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Coaches").run()
+    _go(at, "Coaches")
     at.selectbox(key="coach_pick_").set_value(head).run()
     nk = f"nd_{head}"
     at.multiselect(key=f"{nk}_days").set_value(["Fri"]).run()
@@ -605,7 +629,7 @@ def test_program_tournament_dates_round_trip_through_the_form(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     pick = next(s for s in at.selectbox if s.key and s.key.startswith("edit_pick_"))
     pick.set_value(next(o for o in pick.options if o.startswith(prog))).run()
     next(b for b in at.button if b.label == "Save changes").click().run()
@@ -619,7 +643,7 @@ def test_program_tournament_dates_round_trip_through_the_form(db):
 
 def test_private_start_uses_12_hour_clock(db):
     at, _ = _open(db, "Privates 12h", 27)
-    at.radio(key="nav").set_value("Privates").run()
+    _go(at, "Privates")
     at.selectbox(key="pv_coach").set_value(at.selectbox(key="pv_coach").options[0]).run()
     at.selectbox(key="pv_hour").set_value(9).run()
     at.selectbox(key="pv_min").set_value(30).run()
@@ -661,7 +685,7 @@ def test_open_days_form_opens_a_break_in_blocks(db):
     _save(db, "November", 31)
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
-    at.radio(key="nav").set_value("Open days").run()
+    _go(at, "Open days")
     assert not at.exception
     at.date_input(key="o_from").set_value(date(2026, 11, 23))
     at.date_input(key="o_to").set_value(date(2026, 11, 25))
@@ -675,7 +699,7 @@ def test_open_days_form_opens_a_break_in_blocks(db):
     assert pr.empty
     # A coach's practice added by hand goes in a 2-hour block.
     team = at.session_state["inp"].teams["team"].iloc[0]
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.selectbox(key="ed_team").set_value(team).run()
     at.radio(key="ed_mode").set_value("Add a practice").run()
     at.date_input(key="ed_ad").set_value(date(2026, 11, 3)).run()           # a regular Tuesday
@@ -756,7 +780,7 @@ def test_edit_a_tournament(db):
     _with_clash(db)
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
-    at.radio(key="nav").set_value("Tournaments").run()
+    _go(at, "Tournaments")
     sel = next(sb for sb in at.selectbox if sb.label == "Tournament")
     sel.set_value(1).run()                           # Desert Duel
     name = next(ti for ti in at.text_input if ti.label == "Tournament name")
@@ -778,7 +802,7 @@ def test_calendar_moves_across_scheduled_and_unscheduled_dates(db):
     at.run()
     _auto_schedule(at, date(2026, 12, 1), date(2026, 12, 14))
     assert not at.exception
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     assert not at.exception, at.exception
     assert any("December 2026" in m.value for m in at.markdown)
     next(b for b in at.button if b.key == "cal_prev").click().run()      # November
@@ -801,12 +825,12 @@ def test_dates_not_scheduled_show_programs_and_nothing_is_built(db):
     pid = _save(db, "November", 42)
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     at.date_input(key="cv_pick").set_value(date(2026, 12, 13)).run()
     assert not at.exception, at.exception
     assert any("Not scheduled yet" in c.value for c in at.caption)
     assert any("cs-grid" in m.value for m in at.markdown)
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     assert not at.exception, at.exception
     assert any("cs-cal" in m.value for m in at.markdown)
     assert set(all_periods(db.get(pid)["payload"])) == {"2026-11-01_2026-11-30"}   # nothing was auto-scheduled
@@ -817,7 +841,7 @@ def test_coach_request_then_another_admin_approves(db, monkeypatch):
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.selectbox(key="ed_team").set_value(team).run()
     at.radio(key="ed_mode").set_value("Ask for an extra practice").run()
     at.date_input(key=f"rq_x_d_{team}").set_value(date(2026, 11, 4)).run()
@@ -826,12 +850,12 @@ def test_coach_request_then_another_admin_approves(db, monkeypatch):
     assert not at.exception, at.exception
     reqs = db.requests("pending")
     assert len(reqs) == 1 and reqs[0]["email"] == "coach@sdvbc.org" and reqs[0]["kind"] == "extra"
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     assert any(team in m.value for m in at.markdown)
     # Cliff (scheduling admin) approves it: the extra practice is in the rebuilt schedule.
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     rid = reqs[0]["id"]
     next(b for b in at.button if b.key == f"rq_ok_{rid}").click().run()
     assert not at.exception, at.exception
@@ -846,7 +870,7 @@ def test_nobody_approves_their_own_request(db, monkeypatch):
     db.save_user("cliff@sdvbc.org", "Cliff", head, False, True)
     rid = db.add_request("cliff@sdvbc.org", "Cliff", "extra", team, "", "Extra practice", {"rows": []})
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     assert next(b for b in at.button if b.key == f"rq_ok_{rid}").disabled
 
 
@@ -855,7 +879,7 @@ def test_coach_requests_a_private(db, monkeypatch):
     head, team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Privates").run()
+    _go(at, "Privates")
     next(b for b in at.button if b.key == "pv_request").click().run()
     assert not at.exception, at.exception
     r = db.requests("pending")[0]
@@ -863,7 +887,7 @@ def test_coach_requests_a_private(db, monkeypatch):
     # A scheduling admin sees it on that week's courts, then approves it.
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     assert not at.exception, at.exception
     assert any("Requested private" in m.value for m in at.markdown)
     next(b for b in at.button if b.key == f"rq_ok_{r['id']}").click().run()
@@ -890,7 +914,7 @@ def test_admin_changes_a_private(db, monkeypatch):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Privates").run()
+    _go(at, "Privates")
     at.selectbox(key="pv_edit_pick").set_value(0).run()
     assert not at.exception, at.exception
     at.selectbox(key="pe_0_hour").set_value(6).run()
@@ -915,7 +939,7 @@ def test_coach_asks_to_change_and_cancel_privates(db, monkeypatch):
     _with_private(db, pid, head)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Privates").run()
+    _go(at, "Privates")
     at.selectbox(key="pv_edit_pick").set_value(0).run()
     at.selectbox(key="pe_0_hour").set_value(5).run()
     at.button(key="pv_edit_ask").click().run()
@@ -927,7 +951,7 @@ def test_coach_asks_to_change_and_cancel_privates(db, monkeypatch):
     # A scheduling admin approves it: the booking moves to 5:00.
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at2, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at2.radio(key="nav").set_value("Requests").run()
+    _go(at2, "Requests")
     assert not at2.exception, at2.exception
     assert not at2.button(key=f"rq_ok_{r['id']}").disabled
     at2.button(key=f"rq_ok_{r['id']}").click().run()
@@ -937,14 +961,14 @@ def test_coach_asks_to_change_and_cancel_privates(db, monkeypatch):
     assert db.get_request(r["id"])["status"] == "approved"
     # Then the coach asks to cancel it, and that's approved too.
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Privates").run()
+    _go(at, "Privates")
     at.selectbox(key="pv_edit_pick").set_value(0).run()
     at.button(key="pv_edit_cancel").click().run()
     assert not at.exception, at.exception
     c = db.requests("pending")[0]
     assert c["kind"] == "private_cancel"
     at2, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at2.radio(key="nav").set_value("Requests").run()
+    _go(at2, "Requests")
     at2.button(key=f"rq_ok_{c['id']}").click().run()
     assert not at2.exception, at2.exception
     assert len(at2.session_state["inp"].privates) == 0
@@ -952,7 +976,7 @@ def test_coach_asks_to_change_and_cancel_privates(db, monkeypatch):
 
 def test_add_coaches_from_schedule(db, monkeypatch):
     at, pid = _as(db, monkeypatch, "matthew@sdvbc.org", seed=34)
-    at.radio(key="nav").set_value("Access").run()
+    _go(at, "Access")
     next(b for b in at.button if b.key == "acc_sugg_go").click().run()
     assert not at.exception, at.exception
     linked = [u for u in db.users() if u["coach"]]
@@ -964,7 +988,7 @@ def test_publish_email_needs_a_connection(db, monkeypatch):
     at, pid = _as(db, monkeypatch, "cliff@sdvbc.org", seed=35)
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     at.toggle(key="pub_mail").set_value(True).run()
     next(b for b in at.button if b.label == "Publish this schedule").click().run()
     assert not at.exception, at.exception
@@ -1037,7 +1061,7 @@ def test_clicking_around_does_not_query_the_database(db):
         at.run()
         for tab in ("Calendar", "Court view", "Edit practices", "Review"):
             n["q"] = 0
-            at.radio(key="nav").set_value(tab).run()
+            _go(at, tab)
             assert not at.exception
             assert n["q"] == 0, (tab, n["q"])
         n["q"] = 0
@@ -1073,7 +1097,7 @@ def test_scheduling_over_scheduled_dates_trims_them_and_keeps_practices(db):
     assert kept >= 0.8 * len(before)
     # The middle of a scheduled run can't be cut out.
     _auto_schedule(at, date(2026, 11, 20), date(2026, 11, 25))
-    assert any("in the middle of" in e.value for e in at.sidebar.error)
+    assert any("in the middle of" in e.value for e in at.error)
 
 
 def test_request_shows_where_it_goes_and_never_bumps_a_team(db, monkeypatch):
@@ -1093,7 +1117,7 @@ def test_request_shows_where_it_goes_and_never_bumps_a_team(db, monkeypatch):
     day = pr.iloc[0]["date"]
     taken = pr[pr["date"] == day]
     other, court = taken.iloc[0]["name"], int(taken.iloc[0]["court"])
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.selectbox(key="ed_team").set_value(team).run()
     at.radio(key="ed_mode").set_value("Ask for an extra practice").run()
     # A time the team already practices: can't send.
@@ -1113,7 +1137,7 @@ def test_request_shows_where_it_goes_and_never_bumps_a_team(db, monkeypatch):
     req = db.requests("pending")[0]
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     assert any("requested" in m.value and "cs-grid" in m.value for m in at.markdown)
     put = at.selectbox(key=f"rq_court_{req['id']}")
     assert court not in put.options
@@ -1132,7 +1156,7 @@ def test_program_needs_start_and_end_date(db):
     _save(db, "Programs", 48)
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     assert not any(c.label == "Every week" for c in at.checkbox)
     n = len(at.session_state["inp"].locals)
     form_inputs = [t for t in at.text_input if t.label == "Program name"]
@@ -1161,7 +1185,7 @@ def test_hand_edits_on_published_dates_move_nobody_else(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     assert not at.exception, at.exception
     a = at.session_state["result"].assignments
@@ -1172,7 +1196,7 @@ def test_hand_edits_on_published_dates_move_nobody_else(db):
     team = next(t for t in pr["name"] if t not in busy)
     others = {(r.name, r.date, r.slot, int(r.court)) for r in pr.itertuples() if r.name != team}
     taken = pr[(pr["date"] == day) & (pr["slot"] == "5:30") & (pr["name"] != team)]
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.selectbox(key="ed_team").set_value(team).run()
     at.radio(key="ed_mode").set_value("Add a practice").run()
     at.date_input(key="ed_ad").set_value(day).run()
@@ -1202,10 +1226,10 @@ def test_opening_a_weekend_rebuilds_the_dates_it_is_in(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
     _auto_schedule(at, date(2026, 12, 6), date(2026, 12, 20))
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     at.date_input(key="cv_pick").set_value(date(2026, 11, 10)).run()      # back to November
     assert at.session_state["range_start"] == date(2026, 11, 1)
-    at.radio(key="nav").set_value("Open days").run()
+    _go(at, "Open days")
     at.date_input(key="o_from").set_value(date(2026, 12, 19))
     at.date_input(key="o_to").set_value(date(2026, 12, 19))
     next(b for b in at.button if b.label == "Open these days").click().run()
@@ -1213,7 +1237,7 @@ def test_opening_a_weekend_rebuilds_the_dates_it_is_in(db):
     assert any("Rebuilt Dec 6–20" in s.value for s in at.success)
     dec = all_periods(db.get(at.session_state["project_id"])["payload"])["2026-12-06_2026-12-20"]
     assert "2026-12-19" in dec["result"]["weekend_dates"]
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     at.date_input(key="cv_pick").set_value(date(2026, 12, 19)).run()
     assert not at.exception
     grid = next(m.value for m in at.markdown if "cs-grid" in m.value and "Dec 19" in m.value)
@@ -1228,7 +1252,7 @@ def test_days_opened_after_building_are_flagged(db):
     inp = at.session_state["inp"]
     inp.weekends = pd.concat([inp.weekends, pd.DataFrame([{"date": "11/16/2026", "open": "9AM-1PM"}])],
                              ignore_index=True)
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     at.date_input(key="cv_pick").set_value(date(2026, 11, 16)).run()
     assert not at.exception, at.exception
     assert any("opened after" in w.value and "Mon Nov 16" in w.value for w in at.warning)
@@ -1260,7 +1284,7 @@ def test_program_on_dates_not_scheduled_yet(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
     before = at.session_state["result"]
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     next(t for t in reversed(at.text_input) if t.label == "Program name").set_value("Winter Camp")
     next(m for m in reversed(at.multiselect) if m.label == "Days").set_value(["Mon", "Tue", "Wed"])
     next(m for m in reversed(at.multiselect) if m.label == "Time").set_value(["9AM"])
@@ -1271,7 +1295,7 @@ def test_program_on_dates_not_scheduled_yet(db):
     assert not at.exception, at.exception
     assert any("nothing needed rebuilding" in s.value or "nothing was rebuilt" in s.value for s in at.success)
     assert at.session_state["result"] is before
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     at.date_input(key="cal_pick").set_value(date(2026, 12, 21)).run()
     assert any("Winter Camp" in m.value for m in at.markdown)
 
@@ -1283,7 +1307,7 @@ def test_clear_requests(db, monkeypatch):
     db.decide_request(r2, "denied", "cliff@sdvbc.org")
     db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     next(b for b in at.button if b.key == f"rq_rm_{r1}").click().run()     # changed my mind: no email
     assert not at.exception
     assert db.get_request(r1) is None
@@ -1303,17 +1327,17 @@ def test_rename_a_team_everywhere(db):
     _save(db, "November", 55)
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     _auto_schedule(at, date(2026, 12, 6), date(2026, 12, 20))
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     at.date_input(key="cv_pick").set_value(date(2026, 11, 10)).run()   # back on November
     a = at.session_state["result"].assignments
     old = a[a["kind"] == "Practice"]["name"].iloc[0]
     rid = db.add_request("c@sdvbc.org", "C", "extra", old, "", f"Extra for {old}",
                          {"rows": [{"team": old, "action": "Extra", "date": "11/20/2026", "time": "5:30"}]})
     before = at.session_state["result"]
-    at.radio(key="nav").set_value("Pecking order").run()
+    _go(at, "Pecking order")
     at.selectbox(key="rn_old").set_value(old)
     at.text_input(key="rn_new").set_value("16-Danielle&Darci").run()
     at.button(key="rn_go").click().run()
@@ -1336,7 +1360,7 @@ def test_moves_wait_for_update_schedule(db):
     _save(db, "Staged", 56)
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.run()
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     team = at.selectbox(key="ed_team").value
     at.radio(key="ed_mode").set_value("Move a practice").run()
     a = at.session_state["result"].assignments
@@ -1381,7 +1405,7 @@ def test_hand_placed_practice_next_to_a_tournament_is_flagged(db):
 
 def test_add_a_makeup_from_edit_practices(db):
     at, _ = _open(db, "Makeups", 58)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     team = at.selectbox(key="ed_team").value
     at.radio(key="ed_mode").set_value("Makeup practice").run()
     at.date_input(key=f"ed_mk_d_{team}").set_value(date(2026, 11, 3)).run()
@@ -1395,17 +1419,17 @@ def test_add_a_makeup_from_edit_practices(db):
 def test_off_preference_highlight_is_for_the_app_admin_only(db, monkeypatch):
     pid = _save(db, "Prefs", 59)
     at, _ = _as(db, monkeypatch, "matthew@sdvbc.org", pid=pid)          # app admin
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     at.toggle(key="show_offpref").set_value(True).run()
     assert not at.exception, at.exception
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     at.toggle(key="cal_offpref").set_value(True).run()
     assert not at.exception, at.exception
     assert any("cs-offpref" in m.value or "cs-cal" in m.value for m in at.markdown)
     head, _team = _head_of_first_team(db, pid)
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)            # a coach doesn't get it
-    at.radio(key="nav").set_value("Court view").run()
+    _go(at, "Court view")
     assert not any(t.key == "show_offpref" for t in at.toggle)
 
 
@@ -1436,7 +1460,7 @@ def test_off_preference_reasons():
 def _import_list(at, rows):
     """Upload a practice list under Edit practices and press Add."""
     csv = "date,court,start,team\n" + "".join(f"{d},{c},{s},{t}\n" for d, c, s, t in rows)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     at.get("file_uploader")[0].set_value(("list.csv", csv.encode(), "text/csv")).run()
     assert not at.exception, at.exception
     at.button(key="ed_import_go").click().run()
@@ -1524,7 +1548,7 @@ def test_publish_lists_changes_readably(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     # Pretend the published version had the first practice on another court.
     pub = at.session_state["published"]
@@ -1552,7 +1576,7 @@ def test_move_a_team_in_the_pecking_order(db):
     young = min(ages, key=ages.get)
     old = max(ages, key=ages.get)
     from ui.nav import TAB_PECK
-    at.radio(key="nav").set_value(TAB_PECK).run()
+    _go(at, TAB_PECK)
     at.selectbox(key="pm_team").set_value(young).run()
     at.selectbox(key="pm_side").set_value("above").run()
     at.selectbox(key="pm_target").set_value(old).run()
@@ -1606,7 +1630,7 @@ def test_requests_are_grouped_by_coach(db, monkeypatch):
     time.sleep(0.01)
     a2 = db.add_request("ann@sdvbc.org", "Ann", "cancel", team, "", "Ann cancel 2", {"rows": []})
     at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Requests").run()
+    _go(at, "Requests")
     assert not at.exception, at.exception
     heads = [m.value for m in at.markdown if m.value.startswith("#### ")]
     assert heads == ["#### Ann", "#### Bo"]
@@ -1622,7 +1646,7 @@ def test_published_dates_with_no_build_come_back(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     rec = db.get(pid)
     v1 = rec["payload"]["published"][0]
@@ -1652,7 +1676,7 @@ def test_unpublished_copy_inside_published_dates_is_taken_off(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     rec = db.get(pid)
     payload = dict(rec["payload"])
@@ -1677,10 +1701,11 @@ def test_rebuilding_published_dates_asks_first(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     a = at.session_state["result"].assignments
     before = set(map(tuple, a[a["kind"] == "Practice"][["name", "date", "slot", "court"]].values))
+    _go(at, "Build")
     at.button(key="as_go").click().run()
     assert not at.exception, at.exception
     assert any("locked" in w.value for w in at.warning)
@@ -1699,7 +1724,7 @@ def test_update_schedule_that_cant_build_keeps_the_schedule(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Publish").run()
+    _go(at, "Publish")
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     res = at.session_state["result"]
     a = res.assignments
@@ -1724,7 +1749,7 @@ def test_update_schedule_that_cant_build_keeps_the_schedule(db):
 
 def _move_first_practice(at):
     """Move the team's first practice to another time (a change that saves)."""
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     team = at.selectbox(key="ed_team").value
     at.radio(key="ed_mode").set_value("Move a practice").run()
     a = at.session_state["result"].assignments
@@ -1848,7 +1873,7 @@ def test_a_new_season_of_a_program_doesnt_pick_up_the_last_ones_tournaments(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     pick = next(s for s in at.selectbox if s.key and s.key.startswith("edit_pick_"))
     pick.set_value(next(o for o in pick.options if o.startswith(prog) and "12/28" in o)).run()
     next(b for b in at.button if b.label == "Save changes").click().run()
@@ -1881,7 +1906,7 @@ def test_a_program_that_moves_no_practice_rebuilds_nothing(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Programs").run()
+    _go(at, "Programs")
     before = at.session_state["result"]
     inp = at.session_state["inp"]
     row = {"program": "Open Gym", "side": "", "days": "Sun", "time": "1PM", "courts": "P", "coaches": "",
@@ -1942,7 +1967,7 @@ def test_admin_changes_a_practices_hours(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     a = at.session_state["result"].assignments
     p = a[(a["kind"] == "Practice") & (a["slot"] == "5:30")].sort_values(["date", "court"])
     # one whose court is free at 7:20 that day
@@ -1977,7 +2002,7 @@ def test_new_tournament_form_starts_fresh_after_adding_one(db):
     at = AppTest.from_file("../app.py", default_timeout=180)
     at.query_params["project"] = pid
     at.run()
-    at.radio(key="nav").set_value("Tournaments").run()
+    _go(at, "Tournaments")
     progs = [o for o in next(w for w in at.selectbox if w.key.startswith("t_prog")).options if o != "(none)"]
     assert progs
     key = lambda p: next(w.key for w in at.selectbox if w.key.startswith(p))  # noqa: E731
@@ -1995,20 +2020,20 @@ def test_new_tournament_form_starts_fresh_after_adding_one(db):
 def test_day_notes_added_on_open_days(db):
     """Nov 30, 2026: a day note added on the Open days tab shows on the calendar."""
     at, _ = _open(db, "Notes", 12)
-    at.radio(key="nav").set_value("Open days").run()
+    _go(at, "Open days")
     at.date_input(key="dn_from").set_value(date(2026, 11, 16)).run()
     at.text_input(key="dn_txt").set_value("PUSD no school").run()
     at.button(key="dn_go").click().run()
     assert not at.exception, at.exception
     assert at.session_state["inp"].day_notes.iloc[-1]["note"] == "PUSD no school"
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     assert any("PUSD no school" in m.value for m in at.markdown)
 
 
 def test_season_break_and_every_week_practice(db):
     """Dec 2026: a team on a break until further notice; another kept on a day and time every week."""
     at, _ = _open(db, "Breaks", 11)
-    at.radio(key="nav").set_value("Edit practices").run()
+    _go(at, "Edit practices")
     team = at.selectbox(key="ed_team").value
     at.radio(key="ed_mode").set_value("Season break").run()
     at.date_input(key=f"br_from_{team}").set_value(date(2026, 11, 16)).run()
@@ -2045,14 +2070,14 @@ def test_coaches_see_only_published_dates(db, monkeypatch):
     db.save_user("coach@sdvbc.org", "Coach", head)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
     for page in ("Court view", "Calendar"):
-        at.radio(key="nav").set_value(page).run()
+        _go(at, page)
         assert not at.exception, at.exception
         assert any("Not published yet" in c.value for c in at.caption), page
         html = " ".join(str(m.value) for m in at.markdown)
         assert team not in html, page                                  # no practices on the draft
     pid = _save(db, "Roles", 28, publish=True)
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
-    at.radio(key="nav").set_value("Calendar").run()
+    _go(at, "Calendar")
     assert not any("Not published yet" in c.value for c in at.caption)
     assert team in " ".join(str(m.value) for m in at.markdown)
 
@@ -2060,7 +2085,7 @@ def test_coaches_see_only_published_dates(db, monkeypatch):
 def test_tough_week_form(db):
     """Dec 2026: Tournaments tab -> Tough weeks: one less practice for girls 15s-17s, made up next to it."""
     at, _ = _open(db, "Tough", 13)
-    at.radio(key="nav").set_value("Tournaments").run()
+    _go(at, "Tournaments")
     v = at.session_state["locals_ver"] if "locals_ver" in at.session_state else 0
     at.date_input(key=f"tw_wk_{v}").set_value(date(2026, 11, 10)).run()
     ages = [a for a in at.multiselect(key=f"tw_ages_{v}").options if int(a) >= 15][:2]
@@ -2079,3 +2104,53 @@ def test_tough_week_form(db):
     next(b for b in at.button if b.label == "Remove" and b.key.startswith("tw_rm_")).click().run()
     assert not at.exception, at.exception
     assert at.session_state["inp"].tough_weeks.dropna(how="all").empty
+
+
+# ------------------------------------------------- Dec 2026 layout --
+
+def test_coach_lands_on_my_schedule_and_asks_from_it(db, monkeypatch):
+    """A coach opens on My schedule (their own practices), and "Ask to move it" opens Ask for a change
+    on that practice. Edit practices is called Ask for a change for coaches."""
+    monkeypatch.setenv("COURT_TODAY", "2026-11-09")
+    pid = _save(db, "Mine", 41, publish=True)
+    head, team = _head_of_first_team(db, pid)
+    db.save_user("coach@sdvbc.org", "Coach", head)
+    at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
+    assert at.session_state["nav"] == "My schedule"
+    assert _views(at)[0] == "My schedule" and "Build" not in _views(at)
+    assert any(f"{head}'s schedule" in m.value for m in at.markdown)
+    assert any(team in m.value and "cs-item" in m.value for m in at.markdown)
+    assert any(o.endswith("Ask for a change") for o in at.radio(key="nav").options)
+    pick = at.selectbox(key="my_pick")
+    i = 1 if len(pick.options) > 1 else 0
+    want = pick.options[i]
+    pick.set_value(i).run()
+    at.button(key="my_move").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["nav"] == "Edit practices"
+    assert at.radio(key="ed_mode").value == "Ask to move a practice"
+    chosen = next(s for s in at.selectbox if s.key and s.key.startswith("rq_pick_"))
+    d_txt = want.split(" · ")[0]          # "Tue Nov 10"
+    assert chosen.value.startswith(d_txt)
+
+
+def test_admin_menu_build_page_and_draft_banner(db):
+    """Scheduling admins get their sections in the sidebar, Auto-schedule on the Build page, a Draft
+    banner until the dates are published, and warnings that stay closed."""
+    from streamlit.testing.v1 import AppTest
+    pid = _save(db, "Admin", 42)
+    at = AppTest.from_file("../app.py", default_timeout=180)
+    at.query_params["project"] = pid
+    at.run()
+    assert not at.exception
+    assert "My schedule" not in _views(at)                   # not linked to a coach
+    assert any(b.key == "menu_Build" for b in at.sidebar.button)
+    assert not any(b.key == "as_go" for b in at.button)       # only on the Build page
+    assert any("cs-draft" in m.value for m in at.markdown)
+    at.sidebar.button(key="menu_Build").click().run()
+    assert at.session_state["nav"] == "Build"
+    assert any(b.key == "as_go" for b in at.button)
+    _go(at, "Publish")
+    next(b for b in at.button if "Publish this schedule" in b.label).click().run()
+    assert any("cs-pub" in m.value for m in at.markdown)
+    assert all(not e.proto.expanded for e in at.expander if "warning" in e.label)

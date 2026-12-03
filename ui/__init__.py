@@ -4,7 +4,8 @@ main.run() is the whole page, top to bottom:
 
     setup.run()        password / Google sign-in, the database, the Google connection
     session            the club's one schedule and its runs of dates (st.session_state)
-    sidebar.render()   follows the day looked at; Auto-schedule some dates, import, settings
+    sidebar.render()   follows the day looked at; who is signed in; the admins' menu (S.VIEW)
+    build_page         on the Build page only: Auto-schedule pressed? (before the build)
     build.run()        these dates' inputs and settings; the solver when asked
     header.render()    title, summary numbers, coverage flags, warnings, section menu
     tabs.<x>.render()  the chosen section (only that one runs)

@@ -226,15 +226,12 @@ def program_form(key: str, dv: dict, submit_labels: list[str]):
                                 help="The first day it runs. Every program needs a start and an end date.")
         p_end = c3.date_input("End date", value=dv["p_end"], format="MM/DD/YYYY", help="The last day it runs.")
         holidays = st.checkbox("Runs on holidays", value=dv.get("holidays", False),
-                               help="Programs normally skip the big holidays (Thanksgiving, Christmas Eve and Day, "
-                                    "New Year's Eve and Day, July 4), which become open days. Tick this for a "
-                                    "camp or clinic that should run on them.")
+                               help="Programs normally skip holidays (they become open days). Tick this for a camp "
+                                    "or clinic that should run on them.")
         with st.expander("Numbered sessions (like Jump Start)", expanded=bool(dv.get("sessions"))):
-            st.caption("For a program that runs in numbered sessions. Its meetings are numbered within each "
-                       "session: Google Calendar shows **Jump Start Session 9A (Practice 4 of 5)**, and the paper "
-                       "sheet writes **JS #9** on a session's first day and circles the meeting number. Each "
-                       "time of the program has its own sessions (a new time starts with the program's); the "
-                       "start and end dates above come from them.")
+            st.caption("For a program that runs in numbered sessions. Google Calendar shows **Jump Start Session 9A "
+                       "(Practice 4 of 5)** and the paper sheet writes **JS #9** on a session's first day. Each "
+                       "time of the program has its own sessions, and they set the start and end dates above.")
             sdf = pd.DataFrame(dv.get("sessions") or [], columns=SESSION_COLS)
             for c_ in ("first_day", "last_day"):
                 sdf[c_] = pd.to_datetime(sdf[c_], errors="coerce")
@@ -260,29 +257,29 @@ def program_form(key: str, dv: dict, submit_labels: list[str]):
                                      "time of the program gets these sessions (e.g. all three Jump Start times).")
         c1, c2 = st.columns(2)
         times = c1.multiselect("Time", SLOT_CHOICES, default=dv["times"], format_func=slot_label,
-                               help="Pick every time it uses, on any day: 3:45 and 5:30 for a 3:45–7:20 program, "
-                                    "9–11 AM for a morning camp. JumpStart times (3:30–4:30, 4:30–5:30) block 3:45 "
-                                    "practices on those courts. For other hours, use **Its own hours**.")
+                               help="Every club time it uses, on any day: 3:45 and 5:30 for a 3:45–7:20 program, "
+                                    "9–11 AM for a morning camp. JumpStart times block 3:45 practices on their "
+                                    "courts. For other "
+                                    "hours, use **Its own hours**.")
         own = c2.text_input("Its own hours (if not a club time)", value=", ".join(dv.get("own", [])),
                             placeholder="e.g. 1:30-4:30",
-                            help="A start and end that aren't one of the club's times, like 1:30-4:30 or "
-                                 "9-11:30 AM (several separated by commas). It takes its courts and coaches from "
-                                 "every club time it overlaps: 1:30-4:30 keeps 3:45 practices off its courts on a "
-                                 "weekday, and the 1-3 and 3-5 blocks on an open day. Use it instead of, or as "
-                                 "well as, the times on the left.")
+                            help="Hours that aren't one of the club's times, like 1:30-4:30 or 9-11:30 AM (separate "
+                                 "several with commas). It takes its courts and coaches from every club time it "
+                                 "overlaps (1:30-4:30 takes 3:45 on a weekday). Use instead of, or with, the times "
+                                 "on the left.")
         courts = st.multiselect("Courts used", ALL_COURTS, default=[c for c in dv["courts"] if c in ALL_COURTS],
                                 format_func=court_name,
-                                help="Remove a court here if sign-ups are low. Leave empty if not known yet "
-                                     "(it then blocks only the coaches). The practice court is for programs "
-                                     "only; team practices never use it.")
+                                help="Remove a court if sign-ups are low. Leave empty if not known yet (then it "
+                                     "blocks only the "
+                                     "coaches). Team practices never use the practice court.")
         c1, c2 = st.columns(2)
         coaches_sel = c1.multiselect("Coaches working it", known_coaches,
                                      default=[c for c in dv["coaches_sel"] if c in known_coaches])
         coaches_new = c2.text_input("Other coaches", value=dv["coaches_new"], placeholder="Names separated by commas")
         st.markdown("**Local tournament dates**")
-        st.caption("Tournaments this program hosts here. Each row is one tournament (add as many as you like, "
-                   "several on the same day is fine). They take their courts and this program's coaches until "
-                   "7 PM (or the time under **Ends early at**). Courts like `1-4` or `1, 2, P`; blank = courts 1–7.")
+        st.caption("Tournaments this program hosts here, one per row (several on a day is fine). They take their "
+                   "courts and this program's coaches until 7 PM or the **Ends early at** time. Courts like `1-4` "
+                   "or `1, 2, P`; blank = courts 1–7.")
         tdf = pd.DataFrame(dv["tourns"], columns=TOURN_COLS)
         for c in ("date", "last_day"):
             tdf[c] = pd.to_datetime(tdf[c], errors="coerce")
@@ -557,8 +554,8 @@ def _one_session(inp, start, end, cleaned, closures, ver):
     if inp.locals.empty or cleaned is None:
         st.caption("No programs yet: add one on the **Add a program** tab.")
         return
-    st.caption("For a single day: cancel one session (e.g. low sign-ups), change one (a different time, "
-               "courts or day, e.g. giving up a court) or add one extra. The rest of the program stays as it is.")
+    st.caption("For one day: cancel a session (e.g. low sign-ups), change one (time, courts or day) or add an "
+               "extra one. The rest of the program stays as it is.")
     yr = start.year
     prog_names = list(dict.fromkeys(str(n).strip() for n in inp.locals["program"] if not blank(n)))
     c1, c2 = st.columns([2, 2])
@@ -717,8 +714,9 @@ def _current(inp, start, end, cleaned, closures, ver):
         view = inp.locals.copy().fillna("")
         undated = sorted({str(r["program"]).strip() for _, r in view.iterrows() if not str(r["dates"]).strip()})
         if undated:
-            st.warning(f"**No start and end date:** {', '.join(undated)}. Until they have dates they block their "
-                       "courts every week; pick one on the **Edit a program** tab to set them.")
+            st.warning(f"**No start and end date:** {', '.join(undated)}. Until they have dates they block "
+                       f"their courts "
+                       "every week; set them on the **Edit a program** tab.")
         # Show the side the colors actually use (guessed from the name when blank).
         view["side"] = [program_side(s, n) or "Other" for s, n in zip(view["side"], view["program"])]
         # on_site isn't shown: every program uses the club's courts, so the app ignores it.
@@ -731,7 +729,7 @@ def render():
     inp, start, end, cleaned, closures = S.inp, S.start, S.end, S.cleaned, S.closures
     st.markdown("Programs (locals, JumpStart, leagues…) are blocked off on their courts, and the practice "
                 "schedule is rebuilt around them when you save.")
-    flags_panel("program", key="flags_prog", expanded=True)
+    flags_panel("program", key="flags_prog")
     st.toggle("Rebuild the schedule each time I save a program", value=True, key="prog_autobuild",
               help="Turn off to change several programs in a row, then press Auto-schedule once at the end.")
     ver = st.session_state.get("locals_ver", 0)

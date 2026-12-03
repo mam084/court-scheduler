@@ -25,8 +25,8 @@ def render():
     privs = S.privs
     priv_problems = S.priv_problems
     MY_COACH = S.MY_COACH
-    st.markdown("Book **private lessons** as 1-hour sessions. Each one is checked against the schedule, so a court "
-                "or coach that's already busy then is flagged. Privates show on the weekly court view.")
+    st.markdown("Book **private lessons** (1 hour each). A court or coach that's already busy then is flagged. "
+                "Privates show on the court view.")
     coach_opts = cleaned.coaches if cleaned else sorted({p["coach"] for p in privs})
     _span = dates.season()  # every scheduled date, so a private on any of them is checked
     _all = dates.window(*_span, with_preview=False)[0] if _span else None
