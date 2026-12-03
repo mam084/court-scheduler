@@ -91,7 +91,6 @@ def render():
                                            "Ask to cancel a practice" if not CAN else "Remove a practice"))
 
     _requests(VIEWER)
-    _no_dates(coach, teams)
 
     if result is not None:
         title = st.session_state.get("project_name") or "Practices"
@@ -123,18 +122,3 @@ def _requests(VIEWER):
             st.markdown(f"{_STATUS.get(r['status'], r['status'])} · {r['summary']}{note}")
         st.button("See all my requests", key="my_go_req", on_click=nav.go, args=(nav.TAB_REQ,), type="tertiary")
 
-
-def _no_dates(coach: str, teams: set):
-    """The coach's and their teams' no-dates and "rather not" times, read-only (Dec 2026: these were on
-    the Coaches tab, which coaches no longer have). Scheduling admins change them."""
-    cleaned = S.cleaned
-    if cleaned is None:
-        return
-    rules = [r for r in cleaned.rules if r.who in ({coach} | teams)]
-    with st.expander(f"My no-dates and times ({len(rules)})", expanded=False):
-        if rules:
-            st.markdown("\n".join(f"- **{r.who}**: {'no' if r.kind == 'no' else 'rather not'} {r.describe()}"
-                                   for r in rules))
-        else:
-            st.caption("None.")
-        st.caption("Can't make a day or time? Tell a scheduling admin and they'll add it.")

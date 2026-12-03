@@ -593,7 +593,7 @@ def test_coach_cannot_add_no_dates_and_sees_only_their_things(db, monkeypatch):
     nk = f"nd_{head}"   # no-dates are set by the scheduling admins only (Nov 2026)
     assert not any(m.key == f"{nk}_days" for m in at.multiselect)
     assert not any(b.key == f"{nk}_add" for b in at.button)
-    assert any("Tell a scheduling admin" in c.value for c in at.caption)
+    assert not any("no-dates" in e.label for e in at.expander)   # not shown to coaches (Dec 2026)
 
 
 def test_admin_adds_a_coachs_no_date(db, monkeypatch):
