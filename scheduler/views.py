@@ -122,9 +122,10 @@ CSS = """
 .cs-tb-name { font-weight: 700; font-size: 12.5px; }
 .cs-tb-name + .cs-tb-name { border-top: 1px solid rgba(0,0,0,.12); margin-top: 3px; padding-top: 3px; }
 .cs-grid td.cs-tcell { vertical-align: middle; }
-.cs-chip.cs-priv { background: #F5EEFF; color: #4C1D95; border-left-color: #8B5CF6; padding: 2px 5px; }
-.cs-chip.cs-priv span { font-size: 11px; }
-.cs-chip.cs-priv.cs-req { outline: 2px dashed #8B5CF6; outline-offset: 1px; font-weight: 600; }
+/* Dec 2026: privates on a dark grey band so they stand out from practices and programs. */
+.cs-chip.cs-priv { background: #3B4048; color: #fff; border-left-color: #111; padding: 2px 5px; font-weight: 600; }
+.cs-chip.cs-priv span { font-size: 11px; color: #E5E7EB; }
+.cs-chip.cs-priv.cs-req { outline: 2px dashed #111; outline-offset: 1px; font-weight: 700; }
 .cs-hol { font-size: 11px; font-weight: 600; color: #8A4B00; font-style: italic; margin: 1px 0 2px; }
 .cs-grid th .cs-thead-t { margin-top: 4px; text-align: left; font-weight: 600; }
 .cs-grid th .cs-thead-t .cs-chip { margin: 0 0 3px 0; padding: 2px 5px; font-size: 11px; line-height: 1.2; }
