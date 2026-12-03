@@ -1,6 +1,5 @@
-"""A day-by-day list of what's on (Dec 2026): coaches' My schedule, and the phone version of the
-court view and calendar. Plain HTML lines, one per practice, program, tournament or private, so it
-reads on a narrow screen."""
+"""A day-by-day list of what's on (Dec 2026), for coaches' My schedule. Plain HTML lines, one per
+practice, program, tournament or private, so it reads on a narrow screen."""
 
 from __future__ import annotations
 

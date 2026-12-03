@@ -250,8 +250,8 @@ def render():
             alerts.append(_alert(st.warning, "input", lambda n: f"**{plural(n, 'note')} about the input:**",
                                  list(result.warnings)))
         if m.get("status") == "FEASIBLE" and CAN:
-            st.caption(f"The solver hit its {time_limit}-second limit, so this schedule is good but maybe not the "
-                       f"best. "
+            st.caption(f"The solver hit its {time_limit}-second limit, so this schedule is good but maybe not "
+                       f"the best. "
                        "Raise the limit in **Solver settings** on the **Build** page.")
         if CAN and st.session_state.get("pending_prefs"):
             _pp = st.session_state.pending_prefs

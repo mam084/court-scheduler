@@ -370,8 +370,7 @@ def _calendars():
         d0, d1, add_only, skip_taken, no_delete = _push_options("cal", start, end)
         extras = st.toggle("Include programs and tournaments", value=False, key="cal_extras",
                            help="Off: only team practices are sent; program calendars and programs and tournaments "
-                                "already on "
-                                "the calendars stay as they are. On: programs and tournaments are sent too.")
+                                "already on the calendars stay as they are. On: programs and tournaments are sent too.")
         if not extras:
             links = {k: v for k, v in links.items() if k[0] != "Program"}
         if only_:

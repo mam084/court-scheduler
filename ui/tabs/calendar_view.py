@@ -30,9 +30,8 @@ def render():
                               help="Your teams' practices and the programs you work."):
         hl |= {MY_COACH} | MY_TEAMS
     show_locals = c2.toggle("Include locals programs", value=True)
-    with c2.container(key="desktop_only_cal_lc"):  # grid-only: not on a phone
-        cal_lc = st.toggle("Show program coaches", key="cal_lc", disabled=not show_locals,
-                           help="List the coaches working each locals program.") and show_locals
+    cal_lc = c2.toggle("Show program coaches", key="cal_lc", disabled=not show_locals,
+                       help="List the coaches working each locals program.") and show_locals
     show_priv = c2.toggle("Show privates", value=True, key="cal_priv",
                           help="Private lessons booked in the Privates tab.")
     if is_app_admin() and c2.toggle("Highlight practices not at preferred days/times", key="cal_offpref",
@@ -42,18 +41,10 @@ def render():
     privs = [p for p in (S.privs or []) if first <= p["date"] <= last] if show_priv else []
     if hl:
         privs = [p for p in privs if p["coach"] in hl or (p.get("team") or "") in hl]
-    with st.container(key="desktop_only_cal"):
-        st.markdown(month_calendar_html(a, first, last, closures,
-                                        hl or None, show_locals, result.weekend_dates, result.tournaments, cal_lc,
-                                        privates=privs),
-                    unsafe_allow_html=True)
-    with st.container(key="phone_only_cal"):  # Dec 2026: phones get the month as a list
-        from ui import agenda
-        _by = agenda.items(a, first, last, hl or None, result.tournaments, privs, show_programs=show_locals)
-        st.markdown(agenda.html_list(_by, first, last,
-                                     notes={d: f"Closed: {w}" if w else "Closed" for d, w in (closures or {}).items()
-                                            if first <= d <= last}),
-                    unsafe_allow_html=True)
+    st.markdown(month_calendar_html(a, first, last, closures,
+                                    hl or None, show_locals, result.weekend_dates, result.tournaments, cal_lc,
+                                    privates=privs),
+                unsafe_allow_html=True)
 
     with st.expander("Download or print", expanded=False):
         span = dates.season()
@@ -80,8 +71,7 @@ def render():
                            lambda: calendar_ics(_win(), hl or None, show_locals, title), f"{fname}.ics",
                            mime="text/calendar", width="stretch",
                            help="A file for your own calendar app. Google Calendar: Settings → Import & export → "
-                                "Import. "
-                                "Tip: import into a new calendar so it's easy to replace after changes.")
+                                "Import. Tip: import into a new calendar so it's easy to replace after changes.")
         p1, p2 = st.columns(2)
         p1.download_button("Printable calendar · color", type="primary", width="stretch",
                            data=lambda: (lambda r: calendar_pretty_html(
@@ -112,8 +102,7 @@ def render():
                                f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html", key="team_print_cal",
                                width="stretch",
                                help="Like the handwritten sheet: each team's coaches and practice dates, tournament "
-                                    "days "
-                                    "circled, from the week before to the next tournament. One portrait page.")
+                                    "days circled, from the week before to the next tournament. One portrait page.")
             e2.download_button("Every team's dates (Excel)", lambda: team_dates_excel(
                                    _win(), closures, order, title_, sections),
                                f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", key="team_dates_cal", width="stretch",

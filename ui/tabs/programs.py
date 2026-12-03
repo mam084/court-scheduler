@@ -227,8 +227,7 @@ def program_form(key: str, dv: dict, submit_labels: list[str]):
         p_end = c3.date_input("End date", value=dv["p_end"], format="MM/DD/YYYY", help="The last day it runs.")
         holidays = st.checkbox("Runs on holidays", value=dv.get("holidays", False),
                                help="Programs normally skip holidays (they become open days). Tick this for a camp "
-                                    "or clinic "
-                                    "that should run on them.")
+                                    "or clinic that should run on them.")
         with st.expander("Numbered sessions (like Jump Start)", expanded=bool(dv.get("sessions"))):
             st.caption("For a program that runs in numbered sessions. Google Calendar shows **Jump Start Session 9A "
                        "(Practice 4 of 5)** and the paper sheet writes **JS #9** on a session's first day. Each "
@@ -259,16 +258,15 @@ def program_form(key: str, dv: dict, submit_labels: list[str]):
         c1, c2 = st.columns(2)
         times = c1.multiselect("Time", SLOT_CHOICES, default=dv["times"], format_func=slot_label,
                                help="Every club time it uses, on any day: 3:45 and 5:30 for a 3:45–7:20 program, "
-                                    "9–11 AM for a "
-                                    "morning camp. JumpStart times block 3:45 practices on their courts. For other "
+                                    "9–11 AM for a morning camp. JumpStart times block 3:45 practices on their "
+                                    "courts. For other "
                                     "hours, use **Its own hours**.")
         own = c2.text_input("Its own hours (if not a club time)", value=", ".join(dv.get("own", [])),
                             placeholder="e.g. 1:30-4:30",
                             help="Hours that aren't one of the club's times, like 1:30-4:30 or 9-11:30 AM (separate "
-                                 "several "
-                                 "with commas). It takes its courts and coaches from every club time it overlaps "
-                                 "(1:30-4:30 takes 3:45 on a weekday). Use instead of, or with, the times on the "
-                                 "left.")
+                                 "several with commas). It takes its courts and coaches from every club time it "
+                                 "overlaps (1:30-4:30 takes 3:45 on a weekday). Use instead of, or with, the times "
+                                 "on the left.")
         courts = st.multiselect("Courts used", ALL_COURTS, default=[c for c in dv["courts"] if c in ALL_COURTS],
                                 format_func=court_name,
                                 help="Remove a court if sign-ups are low. Leave empty if not known yet (then it "
@@ -716,8 +714,8 @@ def _current(inp, start, end, cleaned, closures, ver):
         view = inp.locals.copy().fillna("")
         undated = sorted({str(r["program"]).strip() for _, r in view.iterrows() if not str(r["dates"]).strip()})
         if undated:
-            st.warning(f"**No start and end date:** {', '.join(undated)}. Until they have dates they block their "
-                       f"courts "
+            st.warning(f"**No start and end date:** {', '.join(undated)}. Until they have dates they block "
+                       f"their courts "
                        "every week; set them on the **Edit a program** tab.")
         # Show the side the colors actually use (guessed from the name when blank).
         view["side"] = [program_side(s, n) or "Other" for s, n in zip(view["side"], view["program"])]

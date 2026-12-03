@@ -189,7 +189,7 @@ ui/                     the Streamlit app (its __init__ docstring walks through 
   sidebar.py            who's signed in, View as, the admins' grouped menu
   nav.py                the sections, their order and who sees them
   style.py              the draft/published banner, menu and phone-only styles
-  agenda.py             day-by-day lists (My schedule, the phone court view and calendar)
+  agenda.py             day-by-day lists (My schedule)
   build.py              these dates' inputs and settings; runs the solver when asked
   header.py             title, the coaches' section menu, draft/published banner, warnings
   flags.py              coverage flags (resolvable)

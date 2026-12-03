@@ -46,8 +46,7 @@ def controls() -> bool:
         pressed = c3.button("Rebuild these dates" if rebuild else "Auto-schedule these dates", type="primary",
                             width="stretch", key="as_go",
                             help="Builds practices for these dates around the programs, tournaments and open days, "
-                                 "moving "
-                                 "practices only when something has to. Weeks of only open days (school breaks) "
+                                 "moving practices only when something has to. Weeks of only open days (school breaks) "
                                  "get none.")
         if pressed and hit is not None and dates.is_published(hit[0]) and a <= hit[2] and b >= hit[1] \
                 and not st.session_state.get("_replan_ok"):

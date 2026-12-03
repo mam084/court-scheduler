@@ -3,7 +3,9 @@ layout.
 
 The phone layout is CSS only, so the computer layout never changes: a section can put something in
 a container keyed "phone_only_<name>" (shown only on narrow screens) next to one keyed
-"desktop_only_<name>" (hidden there). Phones are screens under 700 px wide.
+"desktop_only_<name>" (hidden there). Phones are screens under 700 px wide. (The court view and
+calendar keep their grids on phones: the club's coaches are used to them, and a list of a busy
+week ran five screens long.)
 """
 
 from __future__ import annotations

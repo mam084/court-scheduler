@@ -77,8 +77,7 @@ def render():
             with st.expander(f"{'Your' if coach == MY_COACH else coach + chr(39) + 's'} no-dates and times",
                              expanded=coach == MY_COACH and not CAN):
                 st.caption("Days and times you can't coach. The scheduler keeps your teams off them (a head coach's "
-                           "only "
-                           "as a flagged last resort). “Rather not” is a softer preference.")
+                           "only as a flagged last resort). “Rather not” is a softer preference.")
                 nk = f"nd_{coach}"
                 c1, c2 = st.columns(2)
                 nd_how = c1.radio("When", ["Every week", "Specific dates"], horizontal=True, key=f"{nk}_how")

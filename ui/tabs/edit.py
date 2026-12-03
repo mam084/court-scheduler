@@ -575,8 +575,7 @@ def render():
                     st.session_state.pop(_CLEAR, None)   # still here: it didn't go through, keep the form
             elif mode == "Makeup practice":
                 st.caption("Extra practices for a single week (say, a team that was short one last time). The "
-                           "scheduler "
-                           "picks when, around no-dates and tournaments, like any other practice.")
+                           "scheduler picks when, around no-dates and tournaments, like any other practice.")
                 mk_d = st.date_input("Week of (any day that week)", value=start, format="MM/DD/YYYY",
                                      key=f"ed_mk_d_{e_team}")
                 ws_ = mk_d - pd.Timedelta(days=(mk_d.weekday() + 1) % 7)
