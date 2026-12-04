@@ -56,7 +56,11 @@ def conflict_banner():
     if c1.button("Get the latest schedule", type="primary", key="conflict_reload", width="stretch"):
         st.session_state.pop("save_conflict", None)
         open_project()
-        st.session_state.flash = "Loaded the latest schedule. Redo your change if it's still needed."
+        if st.session_state.pop("approving_private", None):  # its private wasn't saved: still waiting
+            st.session_state.flash = ("Loaded the latest schedule. The private request you approved wasn't saved, so "
+                                      "it's still waiting on the Requests tab: approve it again.")
+        else:
+            st.session_state.flash = "Loaded the latest schedule. Redo your change if it's still needed."
         st.rerun()
     if c2.button("Save mine over theirs", key="conflict_force", width="stretch",
                  help="Replaces the whole schedule with what's on this page. Their change is lost "
@@ -333,7 +337,22 @@ def autosave():
             st.toast(f"Couldn't save: {e}", icon="⚠️")
             from ui.common import report
             report("Saving the schedule", e)
+    _private_after_save(_sig)
     _calendar_after_approval(_sig)
+
+
+def _private_after_save(sig):
+    """A private request being approved (Dec 3, 2026): mark it approved and email the coach only now
+    that the private is saved. Not saved yet (a save stopped by someone else's change, or failed):
+    it waits; "Get the latest schedule" drops it, and the request stays waiting."""
+    pend = st.session_state.get("approving_private")
+    if not pend or not S.CAN or st.session_state.get("save_conflict") or sig != st.session_state.get("_save_sig"):
+        return
+    st.session_state.pop("approving_private", None)
+    from ui.common import decided
+    req, note = pend
+    st.session_state.flash = decided(req, "approved", note)
+    st.rerun()
 
 
 def _calendar_after_approval(sig):

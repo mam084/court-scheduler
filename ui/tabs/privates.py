@@ -34,6 +34,10 @@ def render():
     if not CAN and not MY_COACH:
         st.info("Your login isn't linked to a coach name yet, so you can't ask for a private here. Ask an app "
                 "admin to link it.")
+    if st.session_state.pop("pv_clear", False):  # a coach just sent a request: start the form over (Dec 3, 2026)
+        for k in ("pv_date", "pv_hour", "pv_min", "pv_ampm", "pv_type", "pv_court", "pv_team", "pv_player",
+                  "pv_note"):
+            st.session_state.pop(k, None)
     if CAN or MY_COACH:
         if not CAN:
             st.caption("Ask for a private: the scheduling admins approve it (you'll get an email), then it's booked.")
@@ -84,6 +88,7 @@ def render():
             if clash:
                 st.warning("Heads up: " + "; ".join(clash) + ".")
             if not CAN and st.button("Send request", type="primary", key="pv_request"):
+                st.session_state.pv_clear = True
                 row = {"coach": p_coach, "date": f"{p_date:%m/%d/%Y}", "time": p_time, "court": court_short(p_court),
                        "type": trial["type"], "team": p_team, "player": p_player.strip(), "note": p_note.strip()}
                 submit_request("private", p_team,

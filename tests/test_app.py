@@ -2154,3 +2154,73 @@ def test_admin_menu_build_page_and_draft_banner(db):
     next(b for b in at.button if "Publish this schedule" in b.label).click().run()
     assert any("cs-pub" in m.value for m in at.markdown)
     assert all(not e.proto.expanded for e in at.expander if "warning" in e.label)
+
+
+def _private_request(db, head, day="11/20/2026"):
+    return db.add_request("coach@sdvbc.org", "Coach", "private", "", "", f"Player private for {head}: {day} 2:45 PM",
+                          {"private": {"coach": head, "date": day, "time": "2:45 PM", "court": "P",
+                                       "type": "player", "team": "", "player": "", "note": ""}})
+
+
+def _saved_privates(db):
+    from scheduler.storage import MAIN_ID, read_payload
+    p = read_payload(db.get(MAIN_ID)["payload"])[0].privates
+    return p.dropna(how="all") if len(p) else p
+
+
+def test_private_request_approved_only_once_saved(db, monkeypatch):
+    """Dec 3, 2026: approving a private request while another admin's save got in first used to mark it
+    approved without the private being saved. Now it stays waiting until the private is saved."""
+    import pandas as pd
+    from streamlit.testing.v1 import AppTest
+    pid = _save(db, "Club", 41)
+    head, _ = _head_of_first_team(db, pid)
+    db.save_user("coach@sdvbc.org", "Coach", head)
+    db.save_user("a@sdvbc.org", "A", "", False, True)
+    db.save_user("b@sdvbc.org", "B", "", False, True)
+    rid = _private_request(db, head)
+    at, _ = _as(db, monkeypatch, "a@sdvbc.org", pid=pid)
+    _go(at, "Requests")
+    # another admin saves a change meanwhile
+    monkeypatch.setenv("COURT_DEV_USER", "b@sdvbc.org")
+    bt = AppTest.from_file("../app.py", default_timeout=180)
+    bt.query_params["project"] = pid
+    bt.run()
+    bt.session_state["inp"].privates = pd.concat([bt.session_state["inp"].privates, pd.DataFrame([
+        {"coach": head, "date": "11/21/2026", "time": "3:00 PM", "court": "P", "type": "player"}])],
+        ignore_index=True)
+    bt.run()
+    assert len(_saved_privates(db)) == 1
+    monkeypatch.setenv("COURT_DEV_USER", "a@sdvbc.org")
+    at.button(key=f"rq_ok_{rid}").click().run()
+    assert not at.exception, at.exception
+    assert any("wasn't saved" in e.value for e in at.error)
+    assert db.get_request(rid)["status"] == "pending"          # not approved: nothing was saved
+    assert len(_saved_privates(db)) == 1
+    at.button(key="conflict_reload").click().run()
+    assert db.get_request(rid)["status"] == "pending"
+    _go(at, "Requests")
+    at.button(key=f"rq_ok_{rid}").click().run()
+    assert not at.exception, at.exception
+    assert db.get_request(rid)["status"] == "approved"
+    assert len(_saved_privates(db)) == 2                     # both privates kept
+    assert "2:45 PM" in set(_saved_privates(db)["time"])
+
+
+def test_coach_private_form_clears_after_sending(db, monkeypatch):
+    """Dec 3, 2026: after a coach sends a private request the form starts over, so it isn't sent twice."""
+    pid = _save(db, "Club", 42)
+    head, _ = _head_of_first_team(db, pid)
+    db.save_user("coach@sdvbc.org", "Coach", head)
+    at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
+    _go(at, "Privates")
+    at.selectbox(key="pv_hour").set_value(2)
+    at.selectbox(key="pv_min").set_value(45)
+    at.text_input(key="pv_note").input("Ava and Mia")
+    at.run()
+    at.button(key="pv_request").click().run()
+    assert not at.exception, at.exception
+    assert len([r for r in db.requests("pending") if r["kind"] == "private"]) == 1
+    assert at.selectbox(key="pv_hour").value == 4               # back to the defaults
+    assert at.selectbox(key="pv_min").value == 0
+    assert at.text_input(key="pv_note").value == ""
