@@ -30,18 +30,25 @@ def approve(req: dict, note: str):
     """Puts a request's change into the schedule; it's marked approved once the rebuild works."""
     inp = S.inp
     d = req["detail"]
-    if req["kind"] == "private":
-        inp.privates = pd.concat([inp.privates, pd.DataFrame([d["private"]])], ignore_index=True)
-        st.session_state.flash = decided(req, "approved", note)
-        st.rerun()
-    if req["kind"] in ("private_change", "private_cancel"):  # Nov 20, 2026
-        pos = pv.find(inp.privates, d["was"], _year())
-        if pos is None:
-            st.session_state.flash = ("That private isn't booked anymore (it was changed or removed), so there's "
-                                      "nothing to change. Decline the request with a note.")
-            st.rerun()
-        inp.privates = pv.replace(inp.privates, pos, d["private"] if req["kind"] == "private_change" else None)
-        st.session_state.flash = decided(req, "approved", note)
+    if req["kind"] in ("private", "private_change", "private_cancel"):
+        # Dec 3, 2026: a private request is marked approved (and the coach emailed) only once the
+        # private is saved: session.autosave finishes it. If the save is stopped (someone else changed
+        # the schedule meanwhile), the request stays waiting and can be approved again.
+        busy = st.session_state.get("approving_private")
+        now = S.store.get_request(req["id"])
+        if (busy and busy[0]["id"] == req["id"]) or not now or now["status"] != "pending":
+            st.rerun()  # already being approved (a second click) or already decided: add nothing
+        if req["kind"] == "private":
+            inp.privates = pd.concat([inp.privates, pd.DataFrame([d["private"]])], ignore_index=True)
+        else:  # Nov 20, 2026
+            pos = pv.find(inp.privates, d["was"], _year())
+            if pos is None:
+                st.session_state.flash = ("That private isn't booked anymore (it was changed or removed), so "
+                                          "there's nothing to change. Decline the request with a note.")
+                st.rerun()
+            inp.privates = pv.replace(inp.privates, pos, d["private"] if req["kind"] == "private_change" else None)
+        st.session_state.approving_private = (req, note)
+        st.session_state._force_save = True
         st.rerun()
     st.session_state.approving = req
     st.session_state.approving_note = note
