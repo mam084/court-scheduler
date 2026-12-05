@@ -1224,7 +1224,22 @@ def test_calendar_exports(tmp_path):
     courts = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str) and "-" in c.value
               and c.value[0].isdigit() and len(c.value) <= 5]
     assert all(c.number_format == "@" for row in ws.iter_rows() for c in row if c.value in courts)
-    assert "Calendar" in load_workbook(_io.BytesIO(to_excel(r, data.closures))).sheetnames
+    names = load_workbook(_io.BytesIO(to_excel(r, data.closures))).sheetnames
+    assert names[0] == "Calendar" and names[-1] == "Weekly Template"   # Dec 2026: calendar first, template last
+    # Privates go on the calendar tab, in time order among that day's practices (Dec 2026).
+    from scheduler import privates as pv
+    day = r.assignments[r.assignments["kind"] == "Practice"]["date"].min()
+    privs, bad = pv.rows(pd.DataFrame([{"coach": "Zed", "date": f"{day:%m/%d/%Y}", "time": "5:00 PM",
+                                        "court": "P", "player": "Sam"}]), 2026)
+    assert not bad
+    for wbytes in (to_excel(r, data.closures, privs), calendar_excel(r, data.closures, privates=privs)):
+        cal = load_workbook(_io.BytesIO(wbytes))["Calendar"]
+        hits = [(c.row, c.column) for row in cal.iter_rows() for c in row
+                if isinstance(c.value, str) and c.value.startswith("Private · Zed")]
+        assert len(hits) == 1
+        rr, cc = hits[0]
+        assert cal.cell(rr, cc - 1).value == "5:00 PM" and cal.cell(rr, cc + 1).value == "P"
+        assert "Player · Sam" in cal.cell(rr, cc).value
     page = calendar_print_html(r.assignments, *NOV, data.closures, {team}, False, r.weekend_dates)
     assert "November 2026" in page and team in page and "@media print" in page
 
