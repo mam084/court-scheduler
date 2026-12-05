@@ -127,7 +127,7 @@ def render():
                            help="Like the sheets on the board: every timeslot on every court is a line, blank where "
                                 "it's open so privates and changes can be written in. Two landscape pages a week. "
                                 "Opens in your browser to print or save as PDF.")
-        d1.download_button("Download schedule (Excel)", lambda: to_excel(_win(), closures),
+        d1.download_button("Download schedule (Excel)", lambda: to_excel(_win(), closures, privs),
                            f"schedule_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", width="stretch")
         d2.download_button("Printable weeks · color",
                            lambda: (lambda r: weeks_print_html(

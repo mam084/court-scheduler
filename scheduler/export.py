@@ -14,7 +14,17 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from .config import ALL_COURTS, PRACTICE_COURT, SLOT_KEYS, SLOTS, WEEK_ORDER, WEEKDAYS, court_name, court_short
+from .config import (
+    ALL_COURTS,
+    PRACTICE_COURT,
+    SLOT_KEYS,
+    SLOT_TIMES,
+    SLOTS,
+    WEEK_ORDER,
+    WEEKDAYS,
+    court_name,
+    court_short,
+)
 from .solver import ScheduleResult, week_start
 from .views import _hit
 
@@ -78,18 +88,14 @@ def _grid_sheet(wb, title, bookings, day_labels, closed=None, cols=None):
     return ws
 
 
-def to_excel(result: ScheduleResult, closures: dict) -> bytes:
-    """The full schedule workbook: weekly template, calendar, one sheet per week, every booking, counts and review."""
+def to_excel(result: ScheduleResult, closures: dict, privates: list | None = None) -> bytes:
+    """The full schedule workbook: calendar (with privates), counts, one sheet per week, every
+    booking, tournaments, review, and the weekly template last (Dec 2026: rarely used now)."""
     wb = Workbook()
     wb.remove(wb.active)
     a = result.assignments
 
-    # Recurring template = each team's pattern + the weekly locals.
-    tmpl = result.pattern.rename(columns={"team": "name"}).assign(kind="Practice", on_pattern=True)
-    locals_ = a[a["kind"] == "Local"].drop_duplicates(subset=["day", "slot", "court", "name"])
-    tmpl = pd.concat([tmpl, locals_[tmpl.columns.intersection(locals_.columns)]], ignore_index=True)
-    _grid_sheet(wb, "Weekly Template", tmpl, {})
-    _calendar_sheet(wb, result, closures)
+    _calendar_sheet(wb, result, closures, privates=privates)
 
     weekend_open = set(result.weekend_dates)
     for ws_date, g in a.groupby(a["date"].map(week_start)):
@@ -142,7 +148,7 @@ def to_excel(result: ScheduleResult, closures: dict) -> bytes:
 
     pc = result.practice_counts
     if pc is not None and len(pc):
-        sh = wb.create_sheet("Practice Counts", 1)  # right after the template
+        sh = wb.create_sheet("Practice Counts", 1)  # right after the calendar
         active = pc.groupby("week_of")[["target", "scheduled"]].sum()
         weeks = sorted(active[(active["target"] > 0) | (active["scheduled"] > 0)].index)
         sh.append(["Team"] + [f"Week of {w:%b %-d}" for w in weeks] + ["Total short"])
@@ -184,6 +190,12 @@ def to_excel(result: ScheduleResult, closures: dict) -> bytes:
             sh.column_dimensions[get_column_letter(j)].width = w
         for c in sh[1]:
             c.font, c.fill = Font(bold=True, color="FFFFFF"), _head
+
+    # Recurring template = each team's pattern + the weekly locals (last tab: hardly used any more).
+    tmpl = result.pattern.rename(columns={"team": "name"}).assign(kind="Practice", on_pattern=True)
+    locals_ = a[a["kind"] == "Local"].drop_duplicates(subset=["day", "slot", "court", "name"])
+    tmpl = pd.concat([tmpl, locals_[tmpl.columns.intersection(locals_.columns)]], ignore_index=True)
+    _grid_sheet(wb, "Weekly Template", tmpl, {})
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -262,10 +274,25 @@ def _courts_text(courts, long: bool = False) -> str:
     return ("Courts " if len(nums) > 1 else "Court ") + txt
 
 
+def _private_text(p: dict) -> str:
+    """'Private · Ann (Player · Sam)' for the calendar sheet."""
+    what = p.get("what") or ""
+    return f"Private · {p['coach']}" + (f" ({what})" if what else "")
+
+
+def _slot_start(slot) -> int:
+    try:
+        (h, m), _ = SLOT_TIMES[slot]
+        return h * 60 + m
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
 def _calendar_sheet(wb, result: ScheduleResult, closures: dict, highlight=None, include_locals: bool = True,
-                    title: str = "Calendar"):
+                    title: str = "Calendar", privates: list | None = None):
     """The club's calendar layout: one block per week (Sunday-Saturday), each
-    day three columns: time · what · courts."""
+    day three columns: time · what · courts. `privates` (rows from privates.rows,
+    already filtered to who's shown) go in among the practices by start time."""
     a = result.assignments
     sel = a if include_locals else a[a["kind"] == "Practice"]
     if highlight:
@@ -279,6 +306,10 @@ def _calendar_sheet(wb, result: ScheduleResult, closures: dict, highlight=None, 
     bold_w = Font(bold=True, color="FFFFFF")
     local_fill = PatternFill("solid", fgColor="F3F4F6")
     tourn_fill = PatternFill("solid", fgColor="FFF4D6")
+    priv_fill = PatternFill("solid", fgColor="E5E7EB")   # grey band, like privates in the app
+    priv_by_date: dict = {}
+    for p in sorted(privates or [], key=lambda p: (p["date"], p["start"], p["court"])):
+        priv_by_date.setdefault(p["date"], []).append(p)
     row = 1
     ws = week_start(result.start)
     while ws <= result.end:
@@ -305,12 +336,17 @@ def _calendar_sheet(wb, result: ScheduleResult, closures: dict, highlight=None, 
                                       local_fill if tn.kind == "local" else tourn_fill))  # locals' colors
                 if d.weekday() >= 5 and d not in weekend_open and d not in by_date and not items:
                     items.append(("", "Closed", "", _closed))
+                timed = []   # practices, programs and privates, in start-time order
                 g = by_date.get(d)
                 if g is not None:
                     g = g.assign(o=g["slot"].map(SLOT_KEYS.index)).sort_values(["o", "name"])
                     for r in g.itertuples():
-                        items.append((r.slot_label, r.name, _courts_text(r.court),
-                                      local_fill if r.kind == "Local" else None))
+                        timed.append(((_slot_start(r.slot), 0, r.o), (r.slot_label, r.name, _courts_text(r.court),
+                                                                     local_fill if r.kind == "Local" else None)))
+                for k, p in enumerate(priv_by_date.get(d, [])):
+                    timed.append(((p["start"], 1, k), (p["time"], _private_text(p), court_short(p["court"]),
+                                                       priv_fill)))
+                items += [it for _, it in sorted(timed, key=lambda t: t[0])]
             entries[j] = items
         n = max([len(v) for v in entries.values()] + [1])
         for j, items in entries.items():
@@ -338,11 +374,11 @@ def _calendar_sheet(wb, result: ScheduleResult, closures: dict, highlight=None, 
 
 
 def calendar_excel(result: ScheduleResult, closures: dict, highlight: set[str] | None = None,
-                   include_locals: bool = True) -> bytes:
-    """Just the calendar, in the club's week-block layout."""
+                   include_locals: bool = True, privates: list | None = None) -> bytes:
+    """Just the calendar, in the club's week-block layout (with any privates given)."""
     wb = Workbook()
     wb.remove(wb.active)
-    _calendar_sheet(wb, result, closures, highlight, include_locals)
+    _calendar_sheet(wb, result, closures, highlight, include_locals, privates=privates)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

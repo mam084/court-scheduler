@@ -87,9 +87,13 @@ def render():
                            f"{fname}.html", mime="text/html", width="stretch",
                            help="Compact: a whole month on one landscape page, one line per practice. "
                                 "Opens in your browser; print it or save it as a PDF.")
-        d3.download_button("Calendar (Excel)", lambda: calendar_excel(_win(), closures, hl or None, show_locals),
+        _xl_privs = [p for p in (S.privs or []) if not hl or p["coach"] in hl or (p.get("team") or "") in hl] \
+            if show_priv else []
+        d3.download_button("Calendar (Excel)",
+                           lambda: calendar_excel(_win(), closures, hl or None, show_locals, _xl_privs),
                            f"{fname}.xlsx", width="stretch",
-                           help="The club's calendar layout: a block per week, each day with time · what · courts.")
+                           help="The club's calendar layout: a block per week, each day with time · what · courts "
+                                "(privates included when Show privates is on).")
         # Every team's dates prints: scheduling admins only (coaches don't need them, Nov 2026)
         if S.CAN:
             # Worked out now: the file itself is only built when the button is clicked, after this run.
