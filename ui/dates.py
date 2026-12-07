@@ -100,10 +100,18 @@ def initial_day() -> date:
 
 
 def _url_day() -> date | None:
+    """The day in the page address, when it should be followed on opening the app.
+    Dec 2026: a coach whose bookmark or old phone tab still said ?day=<a November day> opened on
+    November instead of this week. So the address only brings dates back for scheduling admins
+    (the refresh-while-working case), and never a week that's already over; everyone else opens
+    on the current week."""
     try:
-        return date.fromisoformat(str(st.query_params.get("day", "")))
+        d = date.fromisoformat(str(st.query_params.get("day", "")))
     except ValueError:
         return None
+    if not getattr(S, "CAN", False) or d < week_start(clock.today()):
+        return None
+    return d
 
 
 def view_day() -> date:
