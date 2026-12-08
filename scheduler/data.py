@@ -90,6 +90,7 @@ from .config import (
     blocked_by_local_tournament,
     default_priority,
     is_custom_slot,
+    parse_custom_slot,
     register_custom_slot,
     slot_allowed_for_age,
     slots_overlap,
@@ -664,7 +665,10 @@ def _program_time(tok: str) -> set[str]:
     ('1:30-4:30', '9-11:30 AM', '1:30 PM to 4:30 PM')."""
     tok = tok.strip()
     if is_custom_slot(tok):  # already written as its own hours ('1:30–4:30 PM')
-        return {tok}
+        # Registered here too (Dec 2026): saved programs are stored this way, and on a freshly started
+        # app nothing had registered the time yet, so the program's days skipped it and it vanished
+        # (Volley Up 7:20–8:10 PM and HS Locals 8:20–9:10 PM on Fridays).
+        return {register_custom_slot(*parse_custom_slot(tok))}
     span = None
     parts = re.split(r"\s*(?:-|–|—|\bto\b)\s*", tok, flags=re.I)
     if len(parts) == 2 and parts[0] and parts[1]:

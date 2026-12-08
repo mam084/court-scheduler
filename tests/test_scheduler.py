@@ -3058,3 +3058,20 @@ def test_paper_print_one_team_travel_and_privates_band():
     h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
     assert "S14-B · Vegas Classic (boys travel)" in h
     assert "Big Qualifier (travel)" in h and "· Big Qualifier" not in h
+
+
+def test_saved_own_hours_program_shows_on_a_fresh_app():
+    """Dec 2026: programs saved with their own hours ('7:20–8:10 PM', how the Programs tab stores them)
+    vanished on a freshly started app: nothing had registered the time, so the program's days skipped
+    it. Run in a new Python so no earlier test has registered these times."""
+    import subprocess
+    import sys
+    code = ("from datetime import date\n"
+            "from scheduler.data import parse_times\n"
+            "from scheduler.config import SLOT_KEYS\n"
+            "for t in ('7:20–8:10 PM', '8:20–9:10 PM'):\n"
+            "    got = parse_times(t, programs=True)\n"
+            "    assert [s for s in SLOT_KEYS if s in got] == [t], (t, got)\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                       cwd=__import__("pathlib").Path(__file__).resolve().parents[1])
+    assert r.returncode == 0, r.stderr
