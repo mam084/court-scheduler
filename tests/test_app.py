@@ -2224,3 +2224,22 @@ def test_coach_private_form_clears_after_sending(db, monkeypatch):
     assert at.selectbox(key="pv_hour").value == 4               # back to the defaults
     assert at.selectbox(key="pv_min").value == 0
     assert at.text_input(key="pv_note").value == ""
+
+
+def test_old_link_opens_on_the_current_week(db, monkeypatch):
+    """Dec 2026: a bookmark or old phone tab still saying ?day=<a past week> opened on November
+    for a coach. A day from a week that's already over is ignored; the app opens on this week."""
+    from streamlit.testing.v1 import AppTest
+    _save(db, "November", 1)
+    monkeypatch.setenv("COURT_TODAY", "2026-12-07")
+    at = AppTest.from_file("../app.py", default_timeout=180)
+    at.query_params["day"] = "2026-11-02"
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state["view_day"] != date(2026, 11, 2)
+    # ...but a scheduler refreshing while working ahead still comes back to those dates.
+    again = AppTest.from_file("../app.py", default_timeout=180)
+    again.query_params["day"] = "2026-12-20"
+    again.run()
+    assert not again.exception, again.exception
+    assert again.session_state["view_day"] == date(2026, 12, 20)
