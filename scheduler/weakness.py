@@ -148,7 +148,10 @@ def missed_back_to_backs(assignments: pd.DataFrame, start: date | None = None, e
         for x in ss:
             by_week.setdefault(week_start(x[0]), []).append(x)
         for ws, xs in sorted(by_week.items()):
-            if len({x[0] for x in xs}) < 2:
+            if len({x[0] for x in xs}) < 2 or len({x[2] for x in xs}) < 2:
+                continue  # one day, or just one team's own practices (never on the same day anyway)
+            # only two different things (teams or programs) on different days could have been paired
+            if not any(x[2] != y_[2] and x[0] != y_[0] for x in xs for y_ in xs):
                 continue
             paired = any(x[0] == y_[0] and x != y_ and near_back_to_back(x[1], y_[1]) for x in xs for y_ in xs)
             if paired:
