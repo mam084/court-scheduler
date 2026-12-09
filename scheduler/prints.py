@@ -563,8 +563,13 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
     days = sorted(d for d in used if start <= d <= end)
 
     # The week before (Sunday-Saturday week ahead of the first date's week, up to the first date).
-    prev_lo, prev_hi = week_start(start) - timedelta(days=7), start - timedelta(days=1)
-    bp = before if before is not None and len(before) else None
+    # Dec 9, 2026: the whole Sunday-Saturday calendar week before the week the scheduling starts in
+    # (Dec 27-Jan 2 when it starts Sunday Jan 3), not the week before the month's first day
+    _anchor = week_start(scheduled_from or start)
+    prev_lo, prev_hi = _anchor - timedelta(days=7), _anchor - timedelta(days=1)
+    # the sheet's own early days (Jan 1-2) can fall in that week too
+    _parts = [x for x in (before, a) if x is not None and len(x)]
+    bp = pd.concat(_parts, ignore_index=True).drop_duplicates(["date", "slot", "name"]) if _parts else None
     if bp is not None:
         bp = bp[(bp["kind"] == "Practice") & bp["date"].map(lambda d: prev_lo <= d <= prev_hi)]
     prev_p = {}
