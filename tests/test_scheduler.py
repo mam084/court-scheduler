@@ -3154,3 +3154,42 @@ def test_weak_spots_list():
                       {"date": date(2026, 12, 19), "slot": "9AM", "kind": "Practice", "name": "16-B"}])
     w = weaknesses(a)
     assert {"mon_fri", "fri_late", "weekend_first", "weekend"} <= set(w["key"])
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_team_back_to_back_with_coachs_program():
+    """Dec 8, 2026: a coach's team practices right before a program they run that day."""
+    teams = [{"team": "15-Drea", "age": 15, "head_coach": "Drea"}, {"team": "16-X", "age": 16, "head_coach": "Kim"}]
+    prog = [{"program": "HS Invite", "days": "Wed", "time": "7:20", "courts": "1, 2", "coaches": "Drea"}]
+    r = solve(_inp(teams, locals_=prog), *NOV, time_limit_s=15)
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "15-Drea")]
+    wed = pr[(pr["day"] == "Wed") & (pr["slot"] == "5:30")]
+    assert len(wed) >= 3, pr[["date", "day", "slot"]]
+
+
+def test_missed_back_to_backs_listed():
+    from scheduler.weakness import missed_back_to_backs
+    a = pd.DataFrame([
+        {"date": date(2026, 12, 8), "slot": "5:30", "kind": "Practice", "name": "15-Drea", "coach": "Drea"},
+        {"date": date(2026, 12, 9), "slot": "7:20", "kind": "Local", "name": "HS Invite", "coach": "Drea"},
+        {"date": date(2026, 12, 8), "slot": "5:30", "kind": "Practice", "name": "16-X", "coach": "Kim"},
+        {"date": date(2026, 12, 8), "slot": "7:20", "kind": "Practice", "name": "17-X", "coach": "Kim"},
+        {"date": date(2026, 12, 10), "slot": "5:30", "kind": "Practice", "name": "16-X", "coach": "Kim"}])
+    out = missed_back_to_backs(a)
+    assert [c for c, _, _ in out] == ["Drea"]
+
+
+def test_team_dates_month_end_tournaments():
+    """Dec 8, 2026: on a month's sheet a tournament on the 30th-31st sits inside the month; one from the
+    30th to the 1st starts inside and carries on past the month's line (the Next column)."""
+    from types import SimpleNamespace
+    from scheduler.data import Tournament
+    from scheduler.prints import team_dates_print_html
+    a = pd.DataFrame([{"date": date(2027, 1, 5), "slot": "5:30", "kind": "Practice", "name": n, "coach": "X",
+                       "head": "X", "club": "SDVBC"} for n in ("16-A", "16-B")])
+    tn = [Tournament("Cup", "travel", date(2027, 1, 30), date(2027, 1, 31), ["16-A"], [], []),
+          Tournament("Bash", "travel", date(2027, 1, 30), date(2027, 2, 1), ["16-B"], [], [])]
+    h = team_dates_print_html(SimpleNamespace(start=date(2027, 1, 1), end=date(2027, 1, 31), assignments=a,
+                                              tournaments=tn, pattern=pd.DataFrame()))
+    assert h.count('<span>30, 31</span>') == 2
+    assert 'title="Bash"><span>–Feb 1</span>' in h and 'title="Cup"' not in h

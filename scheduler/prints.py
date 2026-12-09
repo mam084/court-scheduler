@@ -594,7 +594,9 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
     # Each team's next travel tournament after the last date.
     nxt = {}
     for tn in sorted(travel, key=lambda tn: tn.start):
-        if tn.start > end:
+        # Dec 8, 2026: one running past the last date (Jan 30-Feb 1 on a January sheet) starts inside the
+        # month and carries on past its line, in the Next column
+        if tn.start > end or tn.start <= end < tn.end:
             for t in tn.teams:
                 nxt.setdefault(t, tn)
     show_next = any(t in nxt for t in teams)
@@ -667,7 +669,8 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
         if show_next:
             tn = nxt.get(t)
             if tn:
-                when = (f"{tn.start:%b %-d}" if tn.end == tn.start else
+                when = (f"–{tn.end:%b %-d}" if tn.start <= end else  # the rest of one that started inside
+                        f"{tn.start:%b %-d}" if tn.end == tn.start else
                         f"{tn.start:%b %-d}–{tn.end:%-d}" if tn.end.month == tn.start.month else
                         f"{tn.start:%-m/%-d}–{tn.end:%-m/%-d}")
                 cells.append(f'<td class="pt-tn pt-next" title="{html.escape(tn.name)}"><span>{when}</span></td>')

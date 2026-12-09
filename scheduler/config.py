@@ -327,6 +327,14 @@ def blocked_by_local_tournament(slot: str, until: tuple = LOCAL_TOURNAMENT_END) 
     return SLOT_TIMES[slot][0] < tuple(until)
 
 
+def near_back_to_back(a: str, b: str, slack: int = 15) -> bool:
+    """One right after the other, either way round, within `slack` minutes (Volley Up ends 8:10,
+    a program starts 8:20)."""
+    (a0, a1), (b0, b1) = SLOT_TIMES[a], SLOT_TIMES[b]
+    ma0, ma1, mb0, mb1 = a0[0] * 60 + a0[1], a1[0] * 60 + a1[1], b0[0] * 60 + b0[1], b1[0] * 60 + b1[1]
+    return 0 <= mb0 - ma1 <= slack or 0 <= ma0 - mb1 <= slack
+
+
 def back_to_back(a: str, b: str) -> bool:
     """Slot b starts right when slot a ends (5:30 -> 7:20, JumpStart 4:30 -> 5:30, 9AM -> 11AM)."""
     return SLOT_TIMES[a][1] == SLOT_TIMES[b][0]
@@ -562,7 +570,10 @@ WEIGHTS = {
     # (Coach gaps moved up next to "thu_fri", Nov 2026.)
     # reward: a coach's two teams in back-to-back slots the same day
     # (e.g. girls at 5:30 then boys at 7:20). Nov 2026: the club wants more of these.
-    "double_up": 200,
+    "double_up": 700,   # Dec 8, 2026: raised (was 200): coaches want their sessions back to back
+    # ...and a coach's team practice right before or after a program they run that day (Dec 8, 2026:
+    # e.g. Drea's team at 5:30 before her HS Invite at 7:20).
+    "double_up_program": 700,
     # 13. Everything else, roughly in this order:
     # age/timeslot fit (multiplier on the slot_cost table below: up to 14)
     "slot_fit": 2,
