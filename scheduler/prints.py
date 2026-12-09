@@ -508,7 +508,7 @@ def _week_before_text(practices: set, tourney: set) -> str:
 def team_dates_print_html(result, closures: dict | None = None, order: list[str] | None = None,
                           title: str = "", sections: dict[str, str] | None = None,
                           coaches: dict[str, list[str]] | None = None,
-                          before: pd.DataFrame | None = None) -> str:
+                          before: pd.DataFrame | None = None, scheduled_from: date | None = None) -> str:
     """Like the club's handwritten sheet: one line per team (coaches, then team, by its short label)
     with the dates it practices across in date order, tournament days circled, a line under each
     team. One portrait page.
@@ -603,14 +603,19 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
             for t in tn.teams:
                 nxt.setdefault(t, tn)
     show_next = any(t in nxt for t in teams)
-    first_main = days[0] if days else None
+    # Dec 9, 2026: days of the month before the scheduling starts (Jan 2 when it starts on the 3rd) sit
+    # to the left of the start line, greyed like the week before
+    early_days = {d for d in days if scheduled_from and d < scheduled_from}
+    first_main = next((d for d in days if d not in early_days), None)
 
     # Header: month, weekday initial, day number. A line before each Sunday marks the weeks.
     sun = {d for i, d in enumerate(days) if i and week_start(d) != week_start(days[i - 1])}
 
     def cls_of(d, extra=""):
         c = [extra] if extra else []
-        if d == first_main and show_prev:
+        if d in early_days:
+            c.append("pt-prev")
+        if d == first_main and (show_prev or early_days):
             c.append("pt-first")
         elif d in sun:
             c.append("pt-sun")
@@ -684,7 +689,7 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
                 cells.append(f'<td class="pt-tn pt-next" title="{html.escape(tn.name)}"><span>{when}</span></td>')
             else:
                 cells.append('<td class="pt-next"></td>')
-        n_main = len(practice_days.get(t, set()))
+        n_main = len({d for d in practice_days.get(t, set()) if d not in early_days})
         body.append(f'<tr><td class="pt-coach">{coach}</td><td class="pt-team" title="{html.escape(str(t))}">'
                     f'{html.escape(labels.get(t, str(t)))}</td>'
                     f'{"".join(cells)}<td class="pt-n">{n_main or ""}</td></tr>')

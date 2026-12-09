@@ -265,6 +265,11 @@ def boys_label(tn) -> str:
     boys = bool(tn.teams) and all(team_is_boys(tn.club, n) for n in tn.teams)
     # Dec 8, 2026: no "travel" on it any more; a boys one still says boys.
     lab = f"{tn.name}{' (boys)' if boys and 'boy' not in tn.name.lower() else ''}"
+    # Dec 9, 2026: no need to say which teams when the name already does ("12s/13s Event 1"), only who
+    # of those ages isn't going
+    covered = _named_ages_cover(tn)
+    if covered is not None:
+        return lab + (f" · no {', '.join(covered)}" if covered else "")
     if len(tn.teams) == 1:  # Dec 2026: one team going, so say which (club-style, like the courts: S14-B)
         from .labels import short_label as _team_short
         n_ = tn.teams[0]
@@ -275,6 +280,24 @@ def boys_label(tn) -> str:
 
 
 _ALL_TEAMS: list = []  # every club team as (name, club, age), set by paper_weeks_html
+
+
+def _named_ages_cover(tn):
+    """When a travel tournament's name gives the ages of every team going ("15s Event 1", "12s/13s
+    Event 1", "14/13 Tournament 2"): the labels of the club's teams of those ages (same side) that
+    aren't going, else None."""
+    import re
+    from .labels import short_label as _team_short
+    named = {int(a) for a in re.findall(r"(?<!\d)(1\d)(?:s|u|U)?(?!\d)", tn.name)}
+    if not named or not tn.teams:
+        return None
+    ages = {n: a for n, _, a in _ALL_TEAMS}
+    going_ages = {ages.get(n) for n in tn.teams}
+    if None in going_ages or not going_ages <= named:
+        return None
+    sides = {team_is_boys(c, n) for n, c, _ in _ALL_TEAMS if n in tn.teams}
+    left = [n for n, c, a in _ALL_TEAMS if a in going_ages and team_is_boys(c, n) in sides and n not in tn.teams]
+    return [_TEAM_LABELS.get(n) or _team_short(n) for n in left]
 
 
 def teams_summary(going, all_teams) -> str:
@@ -318,8 +341,8 @@ def teams_summary(going, all_teams) -> str:
         bits = [lab(n) for n in singles]
         for r in runs:
             txt = f"{r[0]}s" if len(r) == 1 else f"{r[0]}s–{r[-1]}s"
-            if any(a in other for a in r):
-                txt += " boys" if boys else " girls"
+            if boys:  # Dec 9, 2026: a boys one still says boys; girls ones don't say girls
+                txt += " boys"
             bits.append(txt)
         bits += [f"no {lab(n)}" for n in without]
         parts.append(", ".join(bits))
@@ -453,7 +476,29 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
             items.append((tn_min, f'<div class="tnb" style="min-height:{h}px"><div class="tnb-in"><small>{head}'
                                   f'</small>{names}</div><div class="tnb-wr"></div></div>'))
         slots = [x for x in slots if x not in gone]
+    # Dec 9, 2026: programs at their own hours one right after the other (Volley Up 7:20-8:20, then LHS
+    # 8:20-9:10 on the same court) read as one line for the evening: "7:20-9:10  JSVU → LHS 8:20"
+    chain_of, skip = {}, set()
+    cust = sorted((x for x in slots if is_custom_slot(x) and x in by_slot), key=lambda x: slot_span(x)[0])
+    i = 0
+    while i < len(cust):
+        run = [cust[i]]
+        while i + 1 < len(cust) and 0 <= slot_span(cust[i + 1])[0] - slot_span(run[-1])[1] <= 15:
+            i += 1
+            run.append(cust[i])
+        if len(run) > 1:
+            parts = [" / ".join(by_slot[run[0]])] + [f"{' / '.join(by_slot[x])} <small>{clock(slot_span(x)[0], False)}"
+                                                     f"</small>" for x in run[1:]]
+            chain_of[run[0]] = (short_label(slot_span(run[0])[0], slot_span(run[-1])[1]), " → ".join(parts))
+            skip.update(run[1:])
+        i += 1
     for s in slots:
+        if s in skip:
+            continue
+        if s in chain_of:
+            lab_, what_ = chain_of[s]
+            items.append((_start(s), _slot(lab_, what_, "wk" if weekend else "", two=not weekend)))
+            continue
         what = " / ".join(by_slot.get(s, []))
         if not what and s in SLOT_TIMES:  # a practice running into this time from the one before
             a_, b_ = slot_span(s)

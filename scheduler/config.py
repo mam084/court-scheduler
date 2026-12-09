@@ -533,6 +533,9 @@ WEIGHTS = {
     "missed_makeup": 14000,
     # - A 3rd practice in a week goes on the weekend when it can (Dec 9, 2026): 3 weekday practices cost.
     "third_on_weekday": 2500,
+    # - A team practice on a day the club hosts a local tournament (Dec 9, 2026), even in the hours it leaves
+    #   free: avoided above back-to-back days, below a weekday practice before a weekend.
+    "local_tourney_day": 6000,
     # - 14s can practice at 7:20, but go earlier whenever possible (above a Friday 7:20 or a
     #   back-to-back day, below a weekend practice).
     "fourteens_late": 2500,
