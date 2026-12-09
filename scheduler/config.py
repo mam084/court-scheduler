@@ -483,7 +483,11 @@ WEIGHTS = {
     #    with them; still below a locals sub).
     # Nov 2026: raised above Thursday/Friday and coach gaps (a team practices Thu/Fri before it
     # takes a weekend practice), so assistants now rank below weekends.
-    "weekend": 10500,
+    # Dec 8, 2026: the club wants to use the weekends when it helps (fewer back-to-back days, coaches'
+    # preferences, back-to-backs), so a weekend practice is now just a small cost. What stays firm:
+    # one weekday practice first ("weekend_without_weekday"), a tournament week all on weekdays
+    # ("lead_in_weekend"), and one weekend practice a week ("second_weekend").
+    "weekend": 300,
     # 7a. Back-to-back days (Nov 2026): only when unavoidable or when a coach
     #    asked for exactly those two days ("Tue, Wed"). More than every day and
     #    time preference put together and than Friday 7:20 or a 7:20 with 5:30
@@ -519,10 +523,11 @@ WEIGHTS = {
     "holiday_double": 2500,
     # - A weekend practice needs at least one weekday practice that week first. Below a broken no-date
     #   or a locals sub, so a team that truly can't do weekdays still gets its weekend practice.
-    "weekend_without_weekday": 7000,
-    # - A week leading into a tournament weekend: both practices on weekdays, not the weekend (same
-    #   level).
-    "lead_in_weekend": 7000,
+    "weekend_without_weekday": 9000,
+    # - A week leading into a tournament weekend: both practices on weekdays, not the weekend, and those
+    #   teams get the weekday times first (Dec 8, 2026: above an assistant missing or a locals sub, so
+    #   other teams move to the weekend for them).
+    "lead_in_weekend": 16000,
     # - 14s can practice at 7:20, but go earlier whenever possible (above a Friday 7:20 or a
     #   back-to-back day, below a weekend practice).
     "fourteens_late": 2500,
@@ -563,9 +568,9 @@ WEIGHTS = {
     # 10. Saturday then Sunday (on top of "consecutive_days"; always flagged).
     #     Nov 2026: raised with back-to-back days, so Sat->Sun stays the worst
     #     back-to-back (more than a day the team didn't pick).
-    "sat_sun": 1400,   # Nov 2026: raised again with back-to-back days
+    "sat_sun": 7000,   # Dec 8, 2026: raised again now weekends are cheap: Sat->Sun stays worse than an assistant missing
     # 11. A second weekend practice for a team in the same week.
-    "second_weekend": 50,
+    "second_weekend": 9000,  # Dec 8, 2026: raised with weekends being used more: one a week
     # (12. Back-to-back days moved up to 7a, Nov 2026.)
     # (Coach gaps moved up next to "thu_fri", Nov 2026.)
     # reward: a coach's two teams in back-to-back slots the same day
@@ -589,7 +594,7 @@ WEIGHTS = {
     "split_timeslot": 6,
     # stability: reward for keeping a practice where the last published (or
     # last built) schedule had it, and its court
-    "keep_previous": 15,
+    "keep_previous": 40,  # Dec 8, 2026: raised (was 15): cheaper weekends left more ties to wander between
     # A new practice on the same day as a hand-placed extra (two in one day).
     "same_day_as_extra": 600,
     # Net heights (12s, women's, men's) on a court from one time to the next (Nov 8, 2026): raising a
