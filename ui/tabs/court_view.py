@@ -149,7 +149,7 @@ def render():
             _m0 = start.replace(day=1)
             _m1 = end.replace(day=_cal.monthrange(end.year, end.month)[1])
             _wm = dates.window(_m0, _m1)[0] or _win()
-            _before = dates.week_before(_m0)
+            _before = dates.week_before(start)  # Dec 9, 2026: the calendar week before scheduling starts
             e1, e2 = st.columns(2)
             e1.download_button("Every team's dates · print", lambda: team_dates_print_html(
                                    _wm, closures, order, title_, sections, coaches, _before,

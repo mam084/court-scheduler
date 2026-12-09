@@ -312,9 +312,9 @@ def window(a: date, b: date, with_preview: bool = True) -> tuple[ScheduleResult 
 
 
 def week_before(a: date):
-    """Bookings in the week before `a` (the Sunday-Saturday week ahead of a's week, up to the day
-    before a), for prints that start with where teams are coming from. None if nothing's there."""
-    lo, hi = week_start(a) - timedelta(days=7), a - timedelta(days=1)
+    """Bookings in the week before `a` (the Sunday-Saturday week ahead of a's week), for prints that start with where teams are coming from. None if nothing's there."""
+    # Dec 9, 2026: the whole Sun-Sat calendar week before a's week
+    lo, hi = week_start(a) - timedelta(days=7), week_start(a) - timedelta(days=1)
     r, _ = window(lo, hi, with_preview=False)
     return r.assignments if r is not None and len(r.assignments) else None
 
