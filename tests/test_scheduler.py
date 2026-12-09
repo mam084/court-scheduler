@@ -3310,3 +3310,16 @@ def test_no_practices_on_a_local_tournament_day():
     r = solve(inp, *NOV, time_limit_s=10)
     pr = r.assignments[r.assignments["kind"] == "Practice"]
     assert not (pr["date"] == date(2026, 11, 7)).any()
+
+
+def test_assistants_yield_to_week_shape():
+    """Dec 9, 2026: a week at both ends now outranks an assistant's no-date, conflict or wait; Sun -> Mon is
+    fine in a 3-practice week but never 3 days in a row."""
+    from scheduler.config import WEIGHTS as W
+    assert W["mon_fri"] > max(W["assistant_nodate"], W["assistant_conflict"], W["assistant_gap"])
+    assert W["three_in_a_row"] > W["mon_fri"]
+    from scheduler.weakness import weaknesses
+    P = lambda d, n: {"date": date(2027, 1, d), "slot": "5:30", "kind": "Practice", "name": n}  # noqa: E731
+    w = weaknesses(pd.DataFrame([P(3, "A"), P(4, "A"), P(6, "A"), P(10, "B"), P(11, "B"), P(12, "B")]))
+    assert "weekend_next_to_weekday" not in set(w[w["team"] == "A"]["key"])
+    assert "weekend_next_to_weekday" in set(w[w["team"] == "B"]["key"])

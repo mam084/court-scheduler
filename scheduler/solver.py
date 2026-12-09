@@ -497,8 +497,11 @@ def solve(
                     if s == "3:45" and not wants_345[t] and any(
                             w.times for w in data.wishes.get(team.name, [])):
                         cost += WEIGHTS["unasked_345"]
-                cost += _not_preferred_cost([r for w_ in [team.name] + team.staff for r in rules_for[w_]
+                # Dec 9, 2026: an assistant's "rather not" counts half (the team's and head coaches' in full)
+                cost += _not_preferred_cost([r for w_ in [team.name] + team.heads for r in rules_for[w_]
                                              if r.kind == "not_preferred" and r.matches(d, s)], s)
+                cost += _not_preferred_cost([r for w_ in team.staff if w_ not in team.heads for r in rules_for[w_]
+                                             if r.kind == "not_preferred" and r.matches(d, s)], s) // 2
                 need = [(c, programs_of(c, d, s)) for c in team.staff if c in coach_prog[d, s]]
                 if need:
                     subs[t, d, s] = need
@@ -666,9 +669,10 @@ def solve(
         if not (s == "3:45" and wants_345[t]):
             tc += WEIGHTS["slot_fit"] * slot_cost(team.age, s)
         tc += _wish_cost(data.wishes.get(team.name), wd, s)
-        tc += _not_preferred_cost([r for who in [team.name] + team.staff for r in rules_for[who]
-                                   if r.kind == "not_preferred" and not r.ranges and (not r.days or wd in r.days)
-                                   and (not r.times or s in r.times)], s)
+        for who_, div_ in (([team.name] + team.heads, 1), ([w_ for w_ in team.staff if w_ not in team.heads], 2)):
+            tc += _not_preferred_cost([r for who in who_ for r in rules_for[who]
+                                       if r.kind == "not_preferred" and not r.ranges and (not r.days or wd in r.days)
+                                       and (not r.times or s in r.times)], s) // div_
         if s == "7:20" and wd == "Fri":
             tc += WEIGHTS["friday_late"]
         if is_late_exception(team.age, s) and not wants_late[t] and team.age == 14:
@@ -902,11 +906,22 @@ def solve(
                 cons = m.NewBoolVar(f"cons_{t}_{d}")
                 m.Add(cons >= a + b - 1)
                 consec_vars[t, d] = cons
+                if d.weekday() == 6 and week_target(week_start(d), team.per_week) + makeups_.get(
+                        (team.name, week_start(d)), 0) + either_bonus[team.name, week_start(d)] >= 3:
+                    continue  # Dec 9, 2026: a 3-practice week can (and rather should) go Sun -> Mon
                 obj.append((WEIGHTS["consecutive_days"] + (WEIGHTS["sat_sun"] if d.weekday() == 5 else 0)
                             + (WEIGHTS["thu_fri"] if d.weekday() in (3, 4) else 0)  # Thu->Fri, Fri->Sat
                             # Dec 9, 2026: Sun->Mon and Fri->Sat (a weekend next to a weekday) are as bad as
                             # Sat->Sun now that weekends are used more
                             + (WEIGHTS["sat_sun"] if d.weekday() in (4, 6) else 0)) * cons)
+
+        # ...but never 3 days in a row (Sun -> Mon -> Tue, or any other)
+        for d in open_dates:
+            d2 = d + timedelta(days=1)
+            if (t, d) in consec_vars and (t, d2) in consec_vars:
+                r3 = m.NewBoolVar(f"three_{t}_{d}")
+                m.Add(r3 >= consec_vars[t, d] + consec_vars[t, d2] - 1)
+                obj.append(WEIGHTS["three_in_a_row"] * r3)
 
         used = []
         for s in WEEKDAY_KEYS:
@@ -990,7 +1005,9 @@ def solve(
             g = m.NewBoolVar(f"gap_{c}_{d}")
             m.Add(g >= busy[0] + busy[1] - 1 - sum(vm))
             gap_vars[c, d] = g
-            obj.append(WEIGHTS["coach_gap"] * g)
+            # Dec 9, 2026: a wait for an assistant (on none of their teams the head) counts much less
+            head_here = any(c in teams[t].heads for t in ts) or ce or cl
+            obj.append(WEIGHTS["coach_gap" if head_here else "assistant_gap"] * g)
 
     # ---- Dec 8, 2026 rules -------------------------------------------------------------------
     for t in T:
