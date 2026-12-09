@@ -482,6 +482,9 @@ TEAM_CSS = """
 .pt td.pt-tn span { display: inline-block; border: 1.6px solid #B21E1E; color: #B21E1E; font-weight: 700;
                     border-radius: 999px; padding: 0 5px; line-height: 15px; white-space: nowrap; font-size: 10.5px; }
 .pt td.pt-tn.pt-tl span { border-radius: 2px; }  /* a team's local tourney: boxed (Dec 8, 2026) */
+/* the month's last days: a circle wider than its columns grows left, inside the month's line */
+.pt td.pt-tn .pt-end { display: flex; justify-content: flex-end; }
+.pt td.pt-tn .pt-end span { padding: 0 2px; letter-spacing: -.3px; }
 .pt tr.pt-sec td { text-align: left; font-weight: 800; font-size: 14px; letter-spacing: .4px; padding: 10px 0 3px;
                    border-bottom: 1.5px solid #1f2a44; height: auto; }
 .pt tr.pt-closed td.pt-x { background: #eef0f4; }
@@ -660,8 +663,13 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
                         and days[k + len(run)] - run[-1] == timedelta(days=1):
                     run.append(days[k + len(run)])
                 boxed = all(x in local_days.get(t, ()) for x in run)
+                inner = f'<span>{_span_text(run)}</span>'
+                if k + len(run) == len(days):
+                    # Dec 8, 2026: the last days of the month (30, 31): a circle wider than its columns grows
+                    # to the left, staying inside the month instead of crossing its line into Next.
+                    inner = f'<div class="pt-end">{inner}</div>'
                 cells.append(f'<td{cls_of(d, "pt-tn pt-tl" if boxed else "pt-tn")} colspan="{len(run)}">'
-                             f'<span>{_span_text(run)}</span></td>')
+                             f'{inner}</td>')
                 k += len(run)
                 continue
             cells.append(f'<td{cls_of(d, "pt-p")}>{d.day if d in my_p else ""}</td>')

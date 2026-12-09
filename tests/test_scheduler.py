@@ -3174,7 +3174,10 @@ def test_missed_back_to_backs_listed():
         {"date": date(2026, 12, 9), "slot": "7:20", "kind": "Local", "name": "HS Invite", "coach": "Drea"},
         {"date": date(2026, 12, 8), "slot": "5:30", "kind": "Practice", "name": "16-X", "coach": "Kim"},
         {"date": date(2026, 12, 8), "slot": "7:20", "kind": "Practice", "name": "17-X", "coach": "Kim"},
-        {"date": date(2026, 12, 10), "slot": "5:30", "kind": "Practice", "name": "16-X", "coach": "Kim"}])
+        {"date": date(2026, 12, 10), "slot": "5:30", "kind": "Practice", "name": "16-X", "coach": "Kim"},
+        # one team's own two practices aren't a missed back-to-back
+        {"date": date(2026, 12, 8), "slot": "5:30", "kind": "Practice", "name": "15-Z", "coach": "Zed"},
+        {"date": date(2026, 12, 10), "slot": "5:30", "kind": "Practice", "name": "15-Z", "coach": "Zed"}])
     out = missed_back_to_backs(a)
     assert [c for c, _, _ in out] == ["Drea"]
 
@@ -3192,4 +3195,5 @@ def test_team_dates_month_end_tournaments():
     h = team_dates_print_html(SimpleNamespace(start=date(2027, 1, 1), end=date(2027, 1, 31), assignments=a,
                                               tournaments=tn, pattern=pd.DataFrame()))
     assert h.count('<span>30, 31</span>') == 2
+    assert h.count('<div class="pt-end"><span>30, 31</span></div>') == 2  # grows left, inside the month
     assert 'title="Bash"><span>–Feb 1</span>' in h and 'title="Cup"' not in h
