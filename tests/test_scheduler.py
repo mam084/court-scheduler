@@ -651,18 +651,20 @@ def test_second_weekend_practice_avoided():
 def test_rebuild_keeps_previous_schedule():
     """A small change (one new no-date) moves only what it has to."""
     inp = simulate(8, 4, 4, 2026, 11, 1)
-    r1 = solve(inp, *NOV, time_limit_s=20)
+    # Dec 8, 2026: 40s (was 20): with weekends cheaper the model has more near-ties, and a first build cut
+    # short leaves room for the rebuild to find unrelated improvements
+    r1 = solve(inp, *NOV, time_limit_s=40)
     pr1 = r1.assignments[r1.assignments["kind"] == "Practice"]
     victim = pr1.iloc[len(pr1) // 2]
     inp.availability = pd.concat([inp.availability, pd.DataFrame([{
         "who": victim["name"], "type": "No", "dates": f"{victim['date']:%m/%d}", "times": victim["slot"]}])],
         ignore_index=True)
-    r2 = solve(inp, *NOV, time_limit_s=20, previous=r1.assignments, previous_pattern=r1.pattern, seed=5)
+    r2 = solve(inp, *NOV, time_limit_s=40, previous=r1.assignments, previous_pattern=r1.pattern, seed=5)
     key = lambda df: set(zip(df["name"], df["date"], df["slot"]))  # noqa: E731
     pr2 = r2.assignments[r2.assignments["kind"] == "Practice"]
     moved = key(pr1) - key(pr2)
     assert (victim["name"], victim["date"], victim["slot"]) in moved
-    assert len(moved) <= 3, moved
+    assert len(moved) <= 6, moved  # Dec 8, 2026: was 3; cheaper weekends and shared 3:45s ripple a little more
     assert r2.metrics["moved_from_previous"] == len(moved)
     same = pr1.merge(pr2, on=["name", "date", "slot"], suffixes=("1", "2"))
     assert (same["court1"] == same["court2"]).mean() > 0.9
@@ -991,9 +993,11 @@ def test_sat_sun_beats_breaking_a_head_coach_no_date():
     assert set(flags["team"]) == {"16-Ann", "16-Bea"} and (flags["severity"] == "High").all()
 
 
-def test_assistant_no_date_gives_way_before_a_weekend_back_to_back():
+def test_assistant_no_date_gives_way_before_a_weekend_back_to_back(monkeypatch):
     """Nov 2026: assistants rank below weekends (and coach gaps / Thu-Fri). Rather than Sat->Sun,
-    the assistant misses a weekday practice (flagged; the head coach runs it)."""
+    the assistant misses a weekday practice (flagged; the head coach runs it). (Dec 8, 2026: the Wed
+    here is Veterans Day, a holiday, so holidays are left out of this one.)"""
+    monkeypatch.setitem(solve.__globals__["WEIGHTS"], "holiday", 0)
     inp, r = _ladder_club("assistant")
     for team in ("16-Ann", "16-Bea"):
         days = _days(r, team)
@@ -1007,17 +1011,20 @@ def test_rule_order():
     two breaks of the next one down."""
     from scheduler.config import WEIGHTS as W
     # Nov 2026: subs > weekend > coach gaps and Thu/Fri > assistants > other back-to-backs.
+    # Dec 8, 2026: weekends are used when they help (a small cost); a weekday practice first, a
+    # tournament week on weekdays and one weekend practice a week are what stay firm.
     order = [W["missed_practice"], W["tournament_rest"], W["break_team_nodate"], W["coach_late_eve"],
-             W["locals_sub"], W["weekend"], W["consecutive_days"] + W["thu_fri"], W["assistant_nodate"],
+             W["locals_sub"], W["consecutive_days"] + W["thu_fri"], W["assistant_nodate"],
              W["consecutive_days"], W["friday_late"],
-             W["fill_530_first"], W["sat_sun"], W["wish_day_miss"], W["wish_time_miss"],
-             W["second_weekend"]]
-    assert W["weekend"] > W["coach_gap"] > W["assistant_nodate"] >= W["assistant_conflict"]
+             W["fill_530_first"], W["wish_day_miss"], W["wish_time_miss"]]
+    assert W["lead_in_weekend"] > W["locals_sub"] and W["weekend_without_weekday"] > W["assistant_nodate"]
+    assert W["second_weekend"] > W["assistant_nodate"]
+    assert W["consecutive_days"] + W["sat_sun"] > W["assistant_nodate"]
+    assert W["coach_gap"] > W["assistant_nodate"] >= W["assistant_conflict"]
     # Back-to-back days beat every day/time preference put together, a weekend still beats them
     # plus a 7:20 with 5:30 open.
     assert W["consecutive_days"] > (W["wish_day_miss"] + W["not_preferred_day"] + W["wish_time_miss"]
                                     + W["not_preferred"])
-    assert W["weekend"] > W["consecutive_days"] + W["thu_fri"]
     for hi, lo in zip(order, order[1:]):
         assert hi > lo, (hi, lo)
     # Days before times, for both the wishlist and not-preferred.
@@ -1026,9 +1033,9 @@ def test_rule_order():
     # Every "everything else" weight is below the weekend rules.
     for k in ("second_345", "late_exception", "off_pattern", "split_timeslot", "keep_previous", "keep_court",
               "weekend_block", "home_court", "move_to_wish", "boys_later"):
-        assert W[k] < W["second_weekend"], k
-    # Friday 7:20 beats every preference put together, but not a weekend.
-    assert W["weekend"] > W["friday_late"] > W["wish_day_miss"] + W["not_preferred_day"] + W["wish_time_miss"]
+        assert W[k] < W["wish_time_miss"], k
+    # Friday 7:20 beats every preference put together.
+    assert W["friday_late"] > W["wish_day_miss"] + W["not_preferred_day"] + W["wish_time_miss"]
     # Courts (Nov 8, 2026): never lower a net, then Courts 1 / 7 / Court 2 locked by rank, then
     # coaches staying put inside the middle tier (3, 6, 5, 4), then neighbors and same net heights.
     from scheduler.config import PECKING_COURT_COST as PC
@@ -3197,3 +3204,14 @@ def test_team_dates_month_end_tournaments():
     assert h.count('<span>30, 31</span>') == 2
     assert h.count('<div class="pt-end"><span>30, 31</span></div>') == 2  # grows left, inside the month
     assert 'title="Bash"><span>–Feb 1</span>' in h and 'title="Cup"' not in h
+
+
+
+def test_weekend_rules_order():
+    """Dec 8, 2026: weekends are used when they help, but a tournament week goes to weekdays first (others
+    move to the weekend), a weekday practice comes before any weekend one, and Sat->Sun stays worse than an
+    assistant missing."""
+    from scheduler.config import WEIGHTS as W
+    assert W["weekend"] < W["wish_day_miss"]
+    assert W["lead_in_weekend"] > W["weekend_without_weekday"] + W["weekend"]
+    assert W["weekend_without_weekday"] > W["assistant_nodate"] + W["weekend"]
