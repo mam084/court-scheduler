@@ -280,7 +280,7 @@ def test_hand_placed_practice_can_be_moved_again_and_removed(db):
     d, old_slot = first["date"], first["slot"]
     pk = f"{team}_{d}_{old_slot}"
     pick = at.selectbox(key=f"ed_pick_{team}")
-    pick.set_value(next(o for o in pick.options if f"{d:%a %b %-d}" in o and old_slot in o)).run()
+    pick.set_value(next(o for o in pick.options if f"{d:%a %b %-d}" in o and o.split(" · ")[1].startswith(old_slot))).run()
     move_btn = next(b for b in at.button if b.label == "Move it")
     assert move_btn.disabled  # nothing changed yet
     others = [s for s in ("3:45", "5:30", "7:20") if s != old_slot]

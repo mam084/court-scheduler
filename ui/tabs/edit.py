@@ -289,7 +289,9 @@ def _hours_form(team: str, old) -> None:
     inp, cleaned = S.inp, S.cleaned
     d, slot, court = old["date"], old["slot"], old["court"]
     own = H.slot_span(slot)
-    cur = cleaned.hours.get((team, d, slot)) if cleaned is not None else None
+    # Dec 9, 2026: read the hours just set straight from the inputs (the cleaned copy isn't rebuilt for
+    # an hours change, so "Back to normal hours" could go missing)
+    cur = H.from_table(getattr(inp, "hours", None)).get((team, d, slot))
     s0, e0 = (cur.start, cur.end) if cur else own
     opts = sorted(set(HOUR_STEPS) | {s0, e0})
     hk = f"hr_{team}_{d}_{slot}"
@@ -388,11 +390,19 @@ def render():
                                 "Ask to cancel a practice": "Cancel"}.get(m, m)),
                             help=("A preference is weighed against everyone else's and kept when possible. "
                                   "The other options pin a practice exactly where you put it.") if CAN else None)
-            labels = [f"{r.date:%a %b %-d} · {r.slot_label} · Court {r.court}" for r in tp.itertuples()]
+            # the timeslot's usual label, not a practice's own hours (Dec 9, 2026: changing a practice's hours
+            # changed its label, so the picker jumped to another practice and "Back to normal hours" was gone)
+            labels = [f"{r.date:%a %b %-d} · {SLOTS.get(r.slot, r.slot_label)} · Court {r.court}" for r in tp.itertuples()]
             if mode in ("Move a practice", "Remove a practice"):
                 if not labels:
                     st.caption("No practices to change.")
                 else:
+                    # Dec 9, 2026: after a move, stay on the moved practice (its label changed with it)
+                    fol = st.session_state.pop("ed_follow", None)
+                    if fol and fol[0] == e_team:
+                        hit = [lb for lb, r in zip(labels, tp.itertuples()) if (r.date, r.slot) == fol[1:]]
+                        if hit:
+                            st.session_state[f"ed_pick_{e_team}"] = hit[0]
                     lab_i = st.selectbox("Practice", labels, key=f"ed_pick_{e_team}", index=_from_view(tp))
                     old = tp.iloc[labels.index(lab_i) if lab_i in labels else 0]
                     if mode == "Move a practice":
@@ -408,6 +418,7 @@ def render():
                                      help="Pick a different date, time or court first." if same_court else None):
                             nc = _placed(nd, ns, nc, e_team, (old["date"], old["slot"]))
                             where = f" at {ns}" + ("" if nc == "Any" else f", Court {nc}")
+                            st.session_state.ed_follow = (e_team, nd, ns)
                             apply_overrides([
                                 {"team": e_team, "action": "Remove", "date": f"{old['date']:%m/%d/%Y}", "days": "",
                                  "time": old["slot"], "court": "", "note": f"moved to {nd:%a %-m/%-d} {ns}"},

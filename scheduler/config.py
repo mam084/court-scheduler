@@ -537,7 +537,7 @@ WEIGHTS = {
     #   back-to-back day, below a weekend practice).
     "fourteens_late": 2500,
     # - Monday + Friday is a bad week; two of them in a row (or a usual week of Mon/Fri) is worse.
-    "mon_fri": 1500,
+    "mon_fri": 4000,  # Dec 9, 2026: raised (was 1500), and covers Sun/Mon + Fri/Sat weeks too
     "mon_fri_repeat": 9000,
     # - A coach on Sunday and Monday (or Friday and Saturday) with two teams or a team and a program:
     #   rather both on the Sunday (Friday), back to back.
