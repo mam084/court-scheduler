@@ -834,8 +834,10 @@ def solve(
                 obj.append((WEIGHTS["missed_extra"] if lost > 2 + mk
                             else WEIGHTS["missed_makeup"] if mk and lost > target - mk
                             else w if (lost >= 2 or target == 1) else 4 * w) * sk)
-            # Extra practices placed by hand sit on top: they don't count toward the target.
-            m.Add(sum(terms) >= target - (sum(y_day(t, d) for d in wdates) - extras[t, ws]))
+            # Extra practices placed by hand sit on top: they don't count toward the target, except in a
+            # makeup week, where one added by hand is the makeup (Dec 9, 2026: 15-Madi's added practice).
+            ex_ = max(0, extras[t, ws] - mk - either_bonus[team.name, ws])
+            m.Add(sum(terms) >= target - (sum(y_day(t, d) for d in wdates) - ex_))
             short_vars[t, ws] = (terms, target)
 
         for d in open_dates:
@@ -898,7 +900,10 @@ def solve(
                 m.Add(cons >= a + b - 1)
                 consec_vars[t, d] = cons
                 obj.append((WEIGHTS["consecutive_days"] + (WEIGHTS["sat_sun"] if d.weekday() == 5 else 0)
-                            + (WEIGHTS["thu_fri"] if d.weekday() in (3, 4) else 0)) * cons)  # Thu->Fri, Fri->Sat
+                            + (WEIGHTS["thu_fri"] if d.weekday() in (3, 4) else 0)  # Thu->Fri, Fri->Sat
+                            # Dec 9, 2026: Sun->Mon and Fri->Sat (a weekend next to a weekday) are as bad as
+                            # Sat->Sun now that weekends are used more
+                            + (WEIGHTS["sat_sun"] if d.weekday() in (4, 6) else 0)) * cons)
 
         used = []
         for s in WEEKDAY_KEYS:
@@ -920,7 +925,8 @@ def solve(
             continue
         t = idx[n]
         tgt = sum(short_vars[t, w_][1] if (t, w_) in short_vars else 0 for w_ in (wb, wa)) + 1
-        got = sum(sum(y_day(t, d) for d in weeks[w_]) - extras[t, w_] for w_ in (wb, wa))
+        # a practice added by hand in either week counts as the makeup (Dec 9, 2026)
+        got = sum(sum(y_day(t, d) for d in weeks[w_]) - max(0, extras[t, w_] - 1) for w_ in (wb, wa))
         es = m.NewBoolVar(f"either_short_{t}_{wb}")
         m.Add(got >= tgt - es)
         # never a 3rd practice in both weeks
@@ -1019,15 +1025,25 @@ def solve(
         # Monday + Friday is a bad week, and never two in a row (nor a usual week of Mon/Fri).
         mf = {}
         for ws, wdates in (weeks.items() if team.per_week < 3 else []):  # 3 a week is Mon/Wed/Fri
-            mon = [d for d in wdates if d.weekday() == 0]
-            fri = [d for d in wdates if d.weekday() == 4]
-            if not mon or not fri or any((t, d_, s_) in pinned for d_ in (mon[0], fri[0]) for s_ in slots_on(d_)):
-                continue  # a practice placed by hand on either day: the coach chose it
-            a_, b_ = on_day(t, mon[0]), on_day(t, fri[0])
-            if isinstance(a_, int) or isinstance(b_, int):
+            # Dec 9, 2026: any week with practices only at its two ends: Mon+Fri, Sun+Fri, Mon+Sat, Sun+Sat
+            early = [d for d in wdates if d.weekday() in (6, 0)]
+            late = [d for d in wdates if d.weekday() in (4, 5)]
+            mid = [d for d in wdates if d.weekday() in (1, 2, 3)]
+            if not early or not late or any((t, d_, s_) in pinned for d_ in early + late for s_ in slots_on(d_)):
+                continue  # a practice placed by hand on those days: the coach chose it
+            ea = [on_day(t, d_) for d_ in early]
+            la = [on_day(t, d_) for d_ in late]
+            ea = [x for x in ea if not isinstance(x, int)]
+            la = [x for x in la if not isinstance(x, int)]
+            if not ea or not la:
                 continue
+            mids = [x for x in (on_day(t, d_) for d_ in mid) if not isinstance(x, int)]
+            e_ = m.NewBoolVar(f"wkearly_{t}_{ws}")
+            l_ = m.NewBoolVar(f"wklate_{t}_{ws}")
+            m.AddMaxEquality(e_, ea)
+            m.AddMaxEquality(l_, la)
             v = m.NewBoolVar(f"monfri_{t}_{ws}")
-            m.Add(v >= a_ + b_ - 1)
+            m.Add(v >= e_ + l_ - 1 - sum(mids))  # nothing Tue-Thu between them
             mf[ws] = v
             obj.append(WEIGHTS["mon_fri"] * v)
         for ws, v in mf.items():

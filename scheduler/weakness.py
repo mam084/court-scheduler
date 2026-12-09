@@ -23,16 +23,22 @@ CHECKS = [
      "A team with a tournament that weekend should have both practices on weekdays."),
     ("weekend_first", "Weekend practice with no weekday practice that week", "High",
      "A team should have a weekday practice before it goes on the weekend."),
-    ("mon_fri_repeat", "Monday + Friday weeks in a row", "High", "A team on Mon/Fri two weeks running."),
+    ("mon_fri_repeat", "Weeks at both ends, twice in a row", "High",
+     "A team practicing only at the two ends of the week (like Mon + Fri) two weeks running."),
+    ("weekend_next_to_weekday", "Weekend next to a weekday", "High",
+     "Sunday then Monday, or Friday then Saturday, for the same team."),
     ("paired", "3 teams on 2 courts", "Medium", "Pairing: only when there's no other room."),
     ("holiday", "Practices on holidays", "Medium",
      "A practice on a holiday that isn't a coach doubling up with a locals program."),
-    ("mon_fri", "Monday + Friday weeks", "Medium", "A bad week: practice early and late in the week only."),
+    ("mon_fri", "Weeks at both ends", "Medium",
+     "A bad week: practice only at the two ends (Mon + Fri, Sun + Fri, Mon + Sat, Sun + Sat)."),
     ("missed_b2b", "Coaches not back to back", "Medium",
      "A coach with sessions (their teams or programs they run) on different days of a week, none of them "
      "right before or after another one: they could have been back to back on one day."),
     ("thu_fri", "Thursday then Friday", "Medium", "Back-to-back days at the end of the week."),
-    ("back_to_back", "Other back-to-back days", "Low", "Two days in a row (some the coach asked for)."),
+    ("back_to_back", "Other back-to-back days", "Low",
+     "Two days in a row (some the coach asked for). Not counted in a week with 3+ practices, unless it's "
+     "3 days in a row."),
     ("fourteens_late", "14s at 7:20", "Low", "14s can go late, but earlier is better."),
     ("fri_late", "Friday 7:20s", "Low", "Avoided as much as possible."),
     ("weekend", "Weekend practices", "Low", "Weekdays come first."),
@@ -88,23 +94,32 @@ def weaknesses(assignments: pd.DataFrame, teams=(), tournaments=(), locals_=(), 
         mf_weeks = set()
         for ws, ds in by_week.items():
             wds = {d.weekday() for d in ds}
-            if 0 in wds and 4 in wds:
+            if wds & {6, 0} and wds & {4, 5} and not wds & {1, 2, 3} and len(ds) == 2:
                 mf_weeks.add(ws)
-                add("mon_fri", team, ws, f"week of {ws:%b %-d}")
+                add("mon_fri", team, ws, f"week of {ws:%b %-d}: " + " + ".join(f"{d:%a}" for d in sorted(ds)))
             wk_end = [d for d in ds if d.weekday() >= 5]
-            if wk_end and not any(d.weekday() < 5 for d in ds):
+            n_weekday = sum(d.weekday() < 5 for d in ds)
+            if wk_end and not n_weekday:
                 for d in wk_end:
                     add("weekend_first", team, d, f"{d:%a %b %-d}")
-            if ws in lead_in:
+            if ws in lead_in and n_weekday < 2:  # Dec 9, 2026: fine on top of two weekday practices
                 for d in wk_end:
                     add("lead_in", team, d, f"{d:%a %b %-d}")
         for ws in sorted(mf_weeks):
             if ws + timedelta(days=7) in mf_weeks:
                 add("mon_fri_repeat", team, ws, f"weeks of {ws:%b %-d} and {ws + timedelta(days=7):%b %-d}")
         for d in days:
-            if d + timedelta(days=1) in dayset:
-                add("thu_fri" if d.weekday() == 3 else "back_to_back", team, d,
-                    f"{d:%a %b %-d} and {d + timedelta(days=1):%a %b %-d}")
+            nxt = d + timedelta(days=1)
+            if nxt not in dayset:
+                continue
+            if d.weekday() in (4, 6):  # Fri -> Sat, Sun -> Mon
+                add("weekend_next_to_weekday", team, d, f"{d:%a %b %-d} and {nxt:%a %b %-d}")
+                continue
+            three = nxt + timedelta(days=1) in dayset or d - timedelta(days=1) in dayset
+            if not three and len(by_week.get(week_start(d), [])) >= 3 and week_start(d) == week_start(nxt):
+                continue  # Dec 9, 2026: a 3-practice week can have two days in a row
+            add("thu_fri" if d.weekday() == 3 else "back_to_back", team, d,
+                f"{d:%a %b %-d} and {nxt:%a %b %-d}" + (" (3 days in a row)" if three else ""))
         for r in g.itertuples():
             d, s = r.date, r.slot
             if d in hol and not doubling(team, d):

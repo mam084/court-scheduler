@@ -3246,3 +3246,40 @@ def test_makeup_never_the_day_before_a_tournament_and_third_goes_to_the_weekend(
         assert len(wk) == 3 and (wk["date"].map(lambda d: d.weekday()) >= 5).sum() == 1, wk
         light = mine[mine["date"].map(week_start) == date(2026, 11, 15)]
         assert len(light) == 1 and light["date"].iloc[0].weekday() < 5, light
+
+
+def test_weak_spots_dec9():
+    """Dec 9, 2026: a weekend practice before a tournament is only a weak spot without two weekday ones;
+    back-to-back days don't count in a 3-practice week unless it's 3 days in a row; Sun->Mon is its own
+    (serious) one; Sun + Fri is a week at both ends."""
+    from scheduler.data import Tournament
+    from scheduler.weakness import weaknesses
+    P = lambda d, n: {"date": d, "slot": "5:30", "kind": "Practice", "name": n}  # noqa: E731
+    D = lambda n: date(2027, 1, n)  # noqa: E731
+    a = pd.DataFrame([P(D(4), "A"), P(D(6), "A"), P(D(3), "A"),            # Sun + 2 weekdays, tourney Sat
+                      P(D(5), "B"), P(D(6), "B"), P(D(8), "B"),            # 3 a week, Tue-Wed in a row
+                      P(D(12), "C"), P(D(13), "C"), P(D(14), "C"),         # 3 days in a row
+                      P(D(17), "E"), P(D(18), "E"),                        # Sun -> Mon
+                      P(D(24), "F"), P(D(29), "F")])                       # Sun + Fri
+    tn = [Tournament("Cup", "travel", D(9), D(10), ["A"], [], [])]
+    w = weaknesses(a, tournaments=tn)
+    keys = lambda team: set(w[w["team"] == team]["key"])  # noqa: E731
+    assert "lead_in" not in keys("A")
+    assert "back_to_back" not in keys("B")
+    assert "back_to_back" in keys("C")
+    assert "weekend_next_to_weekday" in keys("E")
+    assert "mon_fri" in keys("F")
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_hand_added_practice_counts_as_the_makeup():
+    """Dec 9, 2026: in a makeup week, a practice added by hand is the makeup (15-Madi still showed short)."""
+    teams = [{"team": "15-T0", "age": 15}, {"team": "15-T1", "age": 15}]
+    inp = _tough(_inp(teams), [{"week": "11/15/2026", "teams": "15-T0", "lighter": "before"}])
+    extra = [{"team": "15-T0", "action": "Extra", "date": "11/12/2026", "days": "", "time": "7:20", "court": "",
+              "note": ""}]
+    inp.overrides = pd.DataFrame(extra, columns=COLUMNS["Overrides"])
+    r = solve(inp, *NOV, time_limit_s=15)
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "15-T0")]
+    assert len(pr[pr["date"].map(week_start) == date(2026, 11, 8)]) == 3
+    assert r.shortfalls[r.shortfalls["team"] == "15-T0"].empty
