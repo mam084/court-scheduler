@@ -56,6 +56,7 @@ from .config import (
     WEEKDAY_DAYTIME,
     WEEKDAY_KEYS,
     WEEKDAYS,
+    WEEKEND_KEYS,
     WEIGHTS,
     back_to_back,
     court_name,
@@ -69,6 +70,7 @@ from .config import (
     team_is_boys,
 )
 from .config import week_start as _week_start
+from .closures import all_holidays
 from .data import CleanInput, Rule, ScheduleInput, clean, span_text, tournament_conflicts
 from .hours import held_courts, with_hours
 
@@ -404,6 +406,19 @@ def solve(
         ws_ = data.wishes.get(teams[t].name, [])
         return not_preferred_at(t, d, s) or (bool(ws_) and not any(w.choice == 1 and w.matches(d, s) for w in ws_))
 
+    # Dec 8, 2026: holidays (MLK) and the Sunday before a Monday holiday are avoided.
+    # MLK Day and the Sunday before it count most ("everything we can do"); other holidays are
+    # avoided whenever possible, below a weekend practice or a locals sub.
+    holiday_days = {}  # date -> weight key
+    for d in open_dates:
+        hol = all_holidays(d.year).get(d, "")
+        if hol:
+            key = "holiday_mlk" if "MLK" in hol else "holiday"
+            holiday_days[d] = key
+            if d.weekday() == 0:
+                holiday_days.setdefault(d - timedelta(days=1), key)
+    weekend_order = sorted(WEEKEND_KEYS, key=lambda k: SLOT_TIMES[k][0])
+
     y = {}
     broken = {}  # (t, d, s) -> details, for practices that land on a no-date
     subs = {}    # (t, d, s) -> [(coach, [programs])]: possible if they get a sub
@@ -493,7 +508,16 @@ def solve(
                 elif asst_out:
                     cost += WEIGHTS["assistant_nodate"]
                 if is_late_exception(team.age, s) and not wants_late[t]:
-                    cost += WEIGHTS["late_exception"]
+                    # Dec 8, 2026: 14s can go late, but earlier whenever possible
+                    cost += WEIGHTS["fourteens_late" if team.age == 14 else "late_exception"]
+                if d.weekday() >= 5 and s in weekend_order:  # Dec 8, 2026: weekends start at 9 AM
+                    cost += WEIGHTS["weekend_later_block"] * weekend_order.index(s)
+                if d in holiday_days:  # Dec 8, 2026: MLK and the Sunday before, unless doubling up
+                    cost += WEIGHTS["holiday_double" if any(
+                        lp.runs_on(d) and set(lp.coaches) & set(team.staff) for lp in data.locals)
+                        else holiday_days[d]]
+                if d.weekday() >= 5 and week_start(d) in lead_in_weeks[team.name]:
+                    cost += WEIGHTS["lead_in_weekend"]  # a tournament weekend coming: weekdays only
                 if s == "7:20" and d.weekday() == 4:
                     cost += WEIGHTS["friday_late"]
                 if s in ("7:20", "7PM") and set(team.staff) & coach_eve[d]:
@@ -645,6 +669,8 @@ def solve(
                                    and (not r.times or s in r.times)], s)
         if s == "7:20" and wd == "Fri":
             tc += WEIGHTS["friday_late"]
+        if is_late_exception(team.age, s) and not wants_late[t] and team.age == 14:
+            tc += WEIGHTS["fourteens_late"]
         tc += _boys_later_cost(team, s)
         if tc:
             obj.append(tc * v)
@@ -954,6 +980,96 @@ def solve(
             m.Add(g >= busy[0] + busy[1] - 1 - sum(vm))
             gap_vars[c, d] = g
             obj.append(WEIGHTS["coach_gap"] * g)
+
+    # ---- Dec 8, 2026 rules -------------------------------------------------------------------
+    for t in T:
+        team = teams[t]
+        # Monday + Friday is a bad week, and never two in a row (nor a usual week of Mon/Fri).
+        mf = {}
+        for ws, wdates in (weeks.items() if team.per_week < 3 else []):  # 3 a week is Mon/Wed/Fri
+            mon = [d for d in wdates if d.weekday() == 0]
+            fri = [d for d in wdates if d.weekday() == 4]
+            if not mon or not fri or any((t, d_, s_) in pinned for d_ in (mon[0], fri[0]) for s_ in slots_on(d_)):
+                continue  # a practice placed by hand on either day: the coach chose it
+            a_, b_ = on_day(t, mon[0]), on_day(t, fri[0])
+            if isinstance(a_, int) or isinstance(b_, int):
+                continue
+            v = m.NewBoolVar(f"monfri_{t}_{ws}")
+            m.Add(v >= a_ + b_ - 1)
+            mf[ws] = v
+            obj.append(WEIGHTS["mon_fri"] * v)
+        for ws, v in mf.items():
+            nxt_ws = ws + timedelta(days=7)
+            if nxt_ws in mf:
+                r = m.NewBoolVar(f"monfri2_{t}_{ws}")
+                m.Add(r >= v + mf[nxt_ws] - 1)
+                obj.append(WEIGHTS["mon_fri_repeat"] * r)
+        pm = [p[t, "Mon", s_] for s_ in WEEKDAY_KEYS if (t, "Mon", s_) in p]
+        pf = [p[t, "Fri", s_] for s_ in WEEKDAY_KEYS if (t, "Fri", s_) in p]
+        if pm and pf and team.per_week < 3:
+            v = m.NewBoolVar(f"pmonfri_{t}")
+            m.Add(v >= sum(pm) + sum(pf) - 1)
+            obj.append(WEIGHTS["mon_fri_repeat"] * v)
+        # Tuesday + Thursday is the best usual week.
+        pt = [p[t, "Tue", s_] for s_ in WEEKDAY_KEYS if (t, "Tue", s_) in p]
+        ph = [p[t, "Thu", s_] for s_ in WEEKDAY_KEYS if (t, "Thu", s_) in p]
+        if pt and ph:
+            v = m.NewBoolVar(f"tuethu_{t}")
+            m.Add(v <= sum(pt))
+            m.Add(v <= sum(ph))
+            obj.append(-WEIGHTS["tue_thu"] * v)
+        # A weekend practice only once the team has a weekday practice that week.
+        for ws, wdates in weeks.items():
+            wk = [y[t, d, s_] for d in wdates if d.weekday() >= 5 for s_ in slots_on(d) if (t, d, s_) in y]
+            if not wk:
+                continue
+            wkday = [y[t, d, s_] for d in wdates if d.weekday() < 5 for s_ in slots_on(d) if (t, d, s_) in y]
+            for v in wk:
+                lone = m.NewBoolVar(f"wknowk_{t}_{len(obj)}")
+                m.Add(lone >= v - sum(wkday))
+                obj.append(WEIGHTS["weekend_without_weekday"] * lone)
+        # 3:45 shared evenly among the young teams that can take it.
+        if team.age <= 14 and not wants_345[t]:
+            v345 = [y[t, d, "3:45"] for d in open_dates if (t, d, "3:45") in y and (t, d, "3:45") not in pinned]
+            if len(v345) > 1:
+                n345 = m.NewIntVar(0, len(v345), f"n345_{t}")
+                m.Add(n345 == sum(v345))
+                table = [WEIGHTS["share_345"] * k * (k - 1) // 2 for k in range(len(v345) + 1)]
+                c345 = m.NewIntVar(0, table[-1], f"c345_{t}")
+                m.AddElement(n345, table, c345)
+                obj.append(c345)
+
+    # A coach on Sunday and Monday (or Friday and Saturday), with two teams or a team and a program:
+    # rather both on the one day, back to back (Dec 8, 2026).
+    for c, ts in staff_teams.items():
+        for d in open_dates:
+            if d.weekday() not in (4, 6):
+                continue
+            d2 = d + timedelta(days=1)
+            if d2 not in open_dates:
+                continue
+            busy, vars_, consts, idle = [], 0, 0, False
+            for dd in (d, d2):
+                prog = any(lp.runs_on(dd) and c in lp.coaches for lp in data.locals)
+                vs = [y[t, dd, s_] for t in ts for s_ in slots_on(dd) if (t, dd, s_) in y]
+                if prog:
+                    busy.append(1)
+                    consts += 1
+                elif vs:
+                    b_ = m.NewBoolVar(f"cbusy_{len(obj)}_{len(busy)}")
+                    m.AddMaxEquality(b_, vs)
+                    busy.append(b_)
+                    vars_ += 1
+                else:
+                    idle = True
+            if not vars_ or idle:
+                continue
+            # the same team both days is already a back-to-back day; this is about two different things
+            if len(ts) < 2 and not consts:
+                continue
+            sp = m.NewBoolVar(f"csplit_{c}_{d}")
+            m.Add(sp >= busy[0] + busy[1] - 1)
+            obj.append(WEIGHTS["coach_split_weekend"] * sp)
 
     # Double-ups: a coach's teams back-to-back on the same day.
     pairs = set()

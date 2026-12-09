@@ -481,6 +481,7 @@ TEAM_CSS = """
 .pt td.pt-p { font-size: 11px; }
 .pt td.pt-tn span { display: inline-block; border: 1.6px solid #B21E1E; color: #B21E1E; font-weight: 700;
                     border-radius: 999px; padding: 0 5px; line-height: 15px; white-space: nowrap; font-size: 10.5px; }
+.pt td.pt-tn.pt-tl span { border-radius: 2px; }  /* a team's local tourney: boxed (Dec 8, 2026) */
 .pt tr.pt-sec td { text-align: left; font-weight: 800; font-size: 14px; letter-spacing: .4px; padding: 10px 0 3px;
                    border-bottom: 1.5px solid #1f2a44; height: auto; }
 .pt tr.pt-closed td.pt-x { background: #eef0f4; }
@@ -548,11 +549,13 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
     practice_days = {}
     for t, d in zip(pr["name"], pr["date"]) if len(pr) else []:
         practice_days.setdefault(t, set()).add(d)
-    tourn_days = {}
+    tourn_days, local_days = {}, {}
     for tn in travel:
         for d in pd.date_range(max(tn.start, start), min(tn.end, end)).date:
             for t in tn.teams:
                 tourn_days.setdefault(t, set()).add(d)
+                if getattr(tn, "team_local", False):  # a local tourney they play in: boxed (Dec 8, 2026)
+                    local_days.setdefault(t, set()).add(d)
     used = set().union(*practice_days.values(), *tourn_days.values()) if (practice_days or tourn_days) else set()
     days = sorted(d for d in used if start <= d <= end)
 
@@ -654,7 +657,9 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
                 while k + len(run) < len(days) and days[k + len(run)] in my_t \
                         and days[k + len(run)] - run[-1] == timedelta(days=1):
                     run.append(days[k + len(run)])
-                cells.append(f'<td{cls_of(d, "pt-tn")} colspan="{len(run)}"><span>{_span_text(run)}</span></td>')
+                boxed = all(x in local_days.get(t, ()) for x in run)
+                cells.append(f'<td{cls_of(d, "pt-tn pt-tl" if boxed else "pt-tn")} colspan="{len(run)}">'
+                             f'<span>{_span_text(run)}</span></td>')
                 k += len(run)
                 continue
             cells.append(f'<td{cls_of(d, "pt-p")}>{d.day if d in my_p else ""}</td>')
@@ -680,6 +685,7 @@ def team_dates_print_html(result, closures: dict | None = None, order: list[str]
             f'<span class="pp-sub">{span}</span></div>'
             f'<table class="pt"><colgroup>{cols}</colgroup>{head}<tbody>{"".join(body)}</tbody></table>'
             '<div class="pt-key">Numbers are practice dates · <b style="color:#B21E1E">circled</b> = tournament · '
+            '<b style="color:#B21E1E">boxed</b> = local tourney · '
             + ('week before: its practice dates (circled = tournament) · ' if show_prev else '')
             + ('Next tourn. = the team\'s next tournament · ' if show_next else '')
             + '# = practices in these dates · coaches: head coach first</div></section>')

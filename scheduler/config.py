@@ -384,13 +384,15 @@ YOUNG_MAX_AGE = 14            # "14s & under"
 NEVER_ALONE_WEEKDAYS = True
 YOUNG_ONLY_SLOTS = {"3:45"}   # only 14s & under can practice at 3:45
 NOT_FOR_YOUNG = {"7:20", "7PM"}  # 14s & under can't practice this late
+# ...except 14s, who can (Dec 8, 2026), though they go earlier whenever possible ("fourteens_late").
+LATE_OK_AGE = 14
 
 
 def slot_allowed_for_age(age: int, slot: str, late_ok: bool = False) -> bool:
     """late_ok: a 14s-and-under team that's an exception to the no-7:20 rule."""
     if slot in YOUNG_ONLY_SLOTS and age > YOUNG_MAX_AGE:
         return False
-    if slot in NOT_FOR_YOUNG and age <= YOUNG_MAX_AGE and not late_ok:
+    if slot in NOT_FOR_YOUNG and age < LATE_OK_AGE and not late_ok:
         return False
     return True
 
@@ -499,6 +501,35 @@ WEIGHTS = {
     # 7c. Avoid Friday at 7:20 as much as possible (Nov 2026). More than every
     #    preference put together, but a Friday 7:20 still beats a weekend.
     "friday_late": 2000,
+    # Dec 8, 2026 rules:
+    # - MLK Day and the Sunday before it: avoided by everything short of a missed practice; other
+    #   holidays (and the Sunday before a Monday one) whenever possible: above back-to-back days, below an
+    #   assistant missing, a weekend practice or a locals sub. The only practice that belongs there is a coach doubling up with a locals
+    #   program they already run that day ("holiday_double").
+    "holiday_mlk": 40000,
+    "holiday": 5000,
+    "holiday_double": 2500,
+    # - A weekend practice needs at least one weekday practice that week first. Below a broken no-date
+    #   or a locals sub, so a team that truly can't do weekdays still gets its weekend practice.
+    "weekend_without_weekday": 7000,
+    # - A week leading into a tournament weekend: both practices on weekdays, not the weekend (same
+    #   level).
+    "lead_in_weekend": 7000,
+    # - 14s can practice at 7:20, but go earlier whenever possible (above a Friday 7:20 or a
+    #   back-to-back day, below a weekend practice).
+    "fourteens_late": 2500,
+    # - Monday + Friday is a bad week; two of them in a row (or a usual week of Mon/Fri) is worse.
+    "mon_fri": 1500,
+    "mon_fri_repeat": 9000,
+    # - A coach on Sunday and Monday (or Friday and Saturday) with two teams or a team and a program:
+    #   rather both on the Sunday (Friday), back to back.
+    "coach_split_weekend": 1200,
+    # - Weekend practices start at 9 AM: each 2-hour block later costs a little.
+    "weekend_later_block": 30,
+    # - 3:45 shared evenly among the 12s, 13s and 14s: per pair of a team's 3:45s in the dates.
+    "share_345": 25,
+    # - Tuesday + Thursday is the best usual week (a small reward; the courts make teams share it).
+    "tue_thu": 40,
     # 7d. A coach with a girls team and a boys team (Nov 8, 2026): on a day both practice, the
     #    girls team goes first, where possible (never counted when their ages make it impossible).
     #    Per day the boys team is earlier. Beats one team's time wish or "rather not", but not
@@ -594,9 +625,9 @@ def slot_cost(age: int, slot: str) -> int:
     """How undesirable an allowed weekday timeslot is for an age (0 = ideal).
     14s & under: 5:30 ideal, 3:45 as needed. 15+: younger lean 5:30, older 7:20."""
     if slot == "3:45":
-        # Still a last resort for everyone, but younger teams go early
-        # first: 12s 5, 13s 6, 14s 7.
-        return max(3, age - 7)
+        # Still a last resort for everyone; shared evenly among the 12s, 13s and 14s (Dec 8, 2026,
+        # was younger first: 12s 5, 13s 6, 14s 7; see "share_345").
+        return 6
     if slot == "5:30":
         return 0 if age <= 15 else 1
     if slot == "7:20":

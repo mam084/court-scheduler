@@ -95,6 +95,7 @@ def render():
                                   help="7 PM normally. If it ends early, pick when: practice times starting then "
                                        "or later stay open on its courts.")
             t_club, t_ages, t_teams = "", [], []
+            t_team_local = False
         else:
             c1, c2 = st.columns(2)
             _club_opts = ["Any"] + clubs
@@ -114,6 +115,11 @@ def render():
                                      key=f"t_teams_{t_club}_{'-'.join(map(str, t_ages))}{sfx}",
                                      help="Filled in from the club and ages; remove teams that aren't going.")
             t_prog, t_courts, t_coaches, t_ends = "(none)", [], [], "7 PM"
+            # Dec 8, 2026: a local tourney somewhere else that our teams play in
+            t_team_local = st.checkbox("It's a local tourney our teams play in", key=f"t_tlocal{sfx}",
+                                       value="local" in _tval("type").lower(),
+                                       help="Boxed instead of circled on every team's dates sheet, and left off "
+                                            "the printed court sheets.")
         if editing:
             c1, c2, c3 = st.columns([2, 2, 1])
             add_t = c1.button("Save changes", type="primary", width="stretch")
@@ -141,7 +147,8 @@ def render():
         if problems:
             st.error(" ".join(problems))
         else:
-            row = {"name": t_name.strip(), "type": t_kind,
+            row = {"name": t_name.strip(),
+                   "type": "Travel (local)" if t_kind == "Travel" and t_team_local else t_kind,
                    "start_date": f"{t_start:%m/%d/%Y}", "end_date": f"{t_end:%m/%d/%Y}",
                    "club": "" if t_club in ("", "Any") else t_club,
                    "ages": ", ".join(map(str, t_ages)), "teams": ", ".join(t_teams),

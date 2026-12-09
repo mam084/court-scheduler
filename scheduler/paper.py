@@ -81,11 +81,11 @@ h1 { font-size: 20px; margin: 0 0 4px; }
    view), in black and white: an outlined block in place of those times. Nov 30, 2026: only its name
    band is hatched; the rest of the block is blank, with room around it, to write in what happens if it
    ends early. */
-.tnb { border: 1.6px solid #1f2329; margin: 5px 2px 6px; box-sizing: border-box; background: #fff;
+/* Dec 8, 2026: not a box any more, just its name where its times would be (and no end time: it
+   isn't known ahead), with the blank room below to write in. */
+.tnb { margin: 5px 2px 6px; box-sizing: border-box; background: #fff;
        display: flex; flex-direction: column; text-align: center; }
-.tnb .tnb-in { padding: 3px 4px;
-       background: repeating-linear-gradient(45deg, #fff, #fff 5px, #d9d9d9 5px, #d9d9d9 7px);
-       border-bottom: 1px dashed #1f2329; }
+.tnb .tnb-in { padding: 3px 4px; }
 .tnb .tnb-wr { flex: 1 1 auto; min-height: 16px; }
 .tnb b { display: block; font-size: 14px; line-height: 1.15; overflow-wrap: break-word; background: #fff;
          padding: 0 2px; }
@@ -263,12 +263,67 @@ def boys_label(tn) -> str:
         return lab.replace(" Local Tourney", " Boys Local Tourney") if lab.endswith(" Local Tourney") \
             else f"Boys {lab}"
     boys = bool(tn.teams) and all(team_is_boys(tn.club, n) for n in tn.teams)
-    lab = f"{tn.name} ({'boys ' if boys and 'boy' not in tn.name.lower() else ''}travel)"
+    # Dec 8, 2026: no "travel" on it any more; a boys one still says boys.
+    lab = f"{tn.name}{' (boys)' if boys and 'boy' not in tn.name.lower() else ''}"
     if len(tn.teams) == 1:  # Dec 2026: one team going, so say which (club-style, like the courts: S14-B)
         from .labels import short_label as _team_short
         n_ = tn.teams[0]
         lab = f"{_TEAM_LABELS.get(n_) or _team_short(n_)} · {lab}"
+    elif len(tn.teams) > 1 and _ALL_TEAMS:  # Dec 8, 2026: which of our teams are going, in short
+        lab = f"{tn.name} · {teams_summary(tn.teams, _ALL_TEAMS)}"
     return lab
+
+
+_ALL_TEAMS: list = []  # every club team as (name, club, age), set by paper_weeks_html
+
+
+def teams_summary(going, all_teams) -> str:
+    """Which of the club's teams go to a tournament, in short (Dec 8, 2026): whole age groups as
+    ranges, with the teams left out ("15s–17s, no 16-E") and odd teams by name ("14-A"); the side
+    ("girls"/"boys") only where the other side has teams at those ages too.
+    all_teams: (name, club, age) for every club team."""
+    from .labels import short_label as _team_short
+    going = set(going)
+
+    def lab(n):
+        return _TEAM_LABELS.get(n) or _team_short(n)
+    sides: dict[bool, dict[int, list]] = {}
+    for n, club, age in all_teams:
+        sides.setdefault(team_is_boys(club, n), {}).setdefault(int(age), []).append(n)
+    parts = []
+    for boys in (False, True):
+        ages = sides.get(boys, {})
+        if not any(n in going for ns in ages.values() for n in ns):
+            continue
+        whole, singles, without = [], [], []
+        for age in sorted(ages):
+            ns = ages[age]
+            g = [n for n in ns if n in going]
+            if not g:
+                continue
+            if len(g) == len(ns) or (len(ns) >= 3 and len(g) * 2 > len(ns)):
+                whole.append(age)
+                without += [n for n in ns if n not in going]
+            else:
+                singles += g
+        other = sides.get(not boys, {})
+        runs, run = [], []
+        for a in whole:
+            if run and a != run[-1] + 1:
+                runs.append(run)
+                run = []
+            run.append(a)
+        if run:
+            runs.append(run)
+        bits = [lab(n) for n in singles]
+        for r in runs:
+            txt = f"{r[0]}s" if len(r) == 1 else f"{r[0]}s–{r[-1]}s"
+            if any(a in other for a in r):
+                txt += " boys" if boys else " girls"
+            bits.append(txt)
+        bits += [f"no {lab(n)}" for n in without]
+        parts.append(", ".join(bits))
+    return "; ".join(parts)
 
 
 def _tourn_names(here: list, tmarks: dict) -> list[str]:
@@ -389,8 +444,7 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
             # about as tall as the lines it replaces, so the times after it stay where they'd be
             # Dec 2026: plus one more line, to write in what happens if it ends early
             h = len(gone) * (24 if weekend else 39) - 11 + 24  # less its margin
-            head = (f"Local tournament{'s' if len(tn_here) > 1 else ''} · until "
-                    f"{max(tn_here, key=lambda t: t.until).until_label}")
+            head = f"Local tournament{'s' if len(tn_here) > 1 else ''}"  # no end time (Dec 8, 2026)
             # its number only on the first of its courts (Nov 18, 2026); the day's header has it too
             firsts = {id(tn) for tn in tn_here
                       if c == min(tn.courts, key=lambda x: PRINT_ORDER.get(x, 99))}
@@ -455,7 +509,9 @@ def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str
             notes.append(f"<i>{html.escape(hol)}</i>")
         if d in no_js and d not in closures:
             notes.append("No JS")
-        notes += [html.escape(boys_label(tn)) for tn in tourns if tn.covers(d) and tn.kind != "local"]
+        # a team's own local tourney (one it plays in) isn't on the court sheets (Dec 8, 2026)
+        notes += [html.escape(boys_label(tn)) for tn in tourns
+                  if tn.covers(d) and tn.kind != "local" and not getattr(tn, "team_local", False)]
     note = "".join(f'<span class="note">{n}</span>' for n in notes)
     return f'<th class="dh">{wd} <span class="num">{d.day}</span>{note}</th>'
 
@@ -489,12 +545,13 @@ def _footer(book: pd.DataFrame, days: list[date], start: date, end: date, need: 
 def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures: dict | None = None,
                      tournaments: list | None = None, title: str = "Court schedule", privates: list | None = None,
                      practice_counts: pd.DataFrame | None = None, local_coaches: bool = False,
-                     block_days=None, locals_=None) -> str:
+                     block_days=None, locals_=None, all_teams=None) -> str:
     """Every week in the paper layout, ready to print (two landscape pages a week).
     block_days: weekdays run in 2-hour blocks (a school break). locals_: the locals programs, so each
     one's sessions get their circled numbers and LAST (program_marks), and local tournaments their
     number in the program (tournament_marks)."""
     last = last_sessions(locals_)
+    _ALL_TEAMS[:] = list(all_teams or [])  # (name, club, age): which teams go to a big tournament
     only = tournament_marks(tournaments, locals_)
     marks = program_marks(locals_, closures)
     no_js = no_program_days(locals_)

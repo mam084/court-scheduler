@@ -49,6 +49,26 @@ def snapshot(result, label: str, note: str = "") -> dict:
     }
 
 
+def with_added(versions: list[dict], result) -> list[dict]:
+    """Practices added on published dates go straight into the newest published version (Dec 8, 2026):
+    any practice in the result, inside that version's dates, that the version doesn't have yet. Nothing
+    else in the version changes (a removal or move still shows as a change until the next Publish)."""
+    if not versions:
+        return versions
+    ver = dict(versions[-1])
+    lo = date.fromisoformat(ver["start"]) if ver.get("start") else None
+    hi = date.fromisoformat(ver["end"]) if ver.get("end") else None
+    new = snapshot(result, ver.get("label", ""))["practices"]
+    have = {(p.get("name"), str(p.get("date")), p.get("slot")) for p in ver.get("practices", [])}
+    added = [p for p in new if (p.get("name"), str(p.get("date")), p.get("slot")) not in have
+             and (lo is None or lo.isoformat() <= str(p.get("date")) <= hi.isoformat())]
+    if not added:
+        return versions
+    ver["practices"] = list(ver.get("practices", [])) + added
+    ver["updated"] = datetime.now(UTC).isoformat()
+    return list(versions[:-1]) + [ver]
+
+
 def add_version(versions: list[dict], snap: dict) -> list[dict]:
     """Newest last; keeps the most recent MAX_VERSIONS."""
     return (list(versions) + [snap])[-MAX_VERSIONS:]
