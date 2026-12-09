@@ -606,7 +606,10 @@ WEIGHTS = {
     "split_timeslot": 6,
     # stability: reward for keeping a practice where the last published (or
     # last built) schedule had it, and its court
-    "keep_previous": 40,  # Dec 8, 2026: raised (was 15): cheaper weekends left more ties to wander between
+    "keep_previous": 40,
+    # A rebuild for hand edits (not Build): each practice left where it was is worth this much, so the
+    # edit's knock-ons stay small (Dec 9, 2026; still below a back-to-back day, so real fixes happen)
+    "keep_hand_edit": 400,  # Dec 8, 2026: raised (was 15): cheaper weekends left more ties to wander between
     # A new practice on the same day as a hand-placed extra (two in one day).
     "same_day_as_extra": 600,
     # Net heights (12s, women's, men's) on a court from one time to the next (Nov 8, 2026): raising a

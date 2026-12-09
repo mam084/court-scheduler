@@ -3337,3 +3337,18 @@ def test_sunday_extra_by_hand_makes_sun_mon_fine():
     r = solve(inp, date(2026, 11, 8), date(2026, 11, 14), time_limit_s=10)
     pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "14-A")]
     assert date(2026, 11, 9) in set(pr["date"]), pr[["date", "slot"]]
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_one_end_by_hand_keeps_the_other_off_the_far_end():
+    """Dec 9, 2026: 16 Black moved to Sunday by hand; its other practice went to Friday (a Sun + Fri
+    week) because a hand-placed practice switched the week-at-both-ends rule off."""
+    teams = [{"team": "16 Black", "age": 16, "club": "Boys", "head_coach": "Ben"}]
+    wish = [{"team": "16 Black", "choice": 1, "days": "Fri", "times": "5:30"}]  # a pull toward Friday
+    inp = _inp(teams, wishlist=wish, weekends=[{"date": "11/08/2026", "open": "9AM-9PM"}])
+    inp.overrides = pd.DataFrame([{"team": "16 Black", "action": "Add", "date": "11/08/2026", "days": "",
+                                   "time": "11AM", "court": "", "note": ""}], columns=COLUMNS["Overrides"])
+    r = solve(inp, date(2026, 11, 8), date(2026, 11, 14), time_limit_s=10)
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "16 Black")]
+    days = {d.weekday() for d in pr["date"]}
+    assert 6 in days and not days & {4, 5}, pr[["date", "slot"]]

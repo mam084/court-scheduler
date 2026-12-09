@@ -165,7 +165,10 @@ def team_order() -> list[str]:
     from scheduler.config import pecking_keys, team_is_boys
     if not cleaned:
         return []
-    keys = pecking_keys([(t.name, t.age, t.level, False, t.peck_move) for t in cleaned.teams])
+    # Dec 9, 2026: with the boys-above-girls tiebreak, like the Pecking order page (without it 18 Black
+    # and 18-Danielle tied, and '17 Black above 18-Danielle' put 17 Black above 18 Black too)
+    keys = pecking_keys([(t.name, t.age, t.level, team_is_boys(t.club, t.name), t.peck_move)
+                         for t in cleaned.teams])
     return [t.name for t in sorted(cleaned.teams, key=lambda t: (team_is_boys(t.club, t.name), keys[t.name]))]
 
 

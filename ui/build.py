@@ -9,6 +9,7 @@ import streamlit as st
 
 from scheduler import ScheduleInput, solve
 from scheduler.changes import pattern_of, practices_of, with_added
+from scheduler.config import WEIGHTS
 from scheduler.data import COLUMNS, empty
 from scheduler.storage import MAIN_ID
 from scheduler.views import range_label
@@ -145,9 +146,12 @@ def run():
                     # A coach's request on unpublished dates: every other practice stays where it is.
                     restore = _held(st.session_state.result.assignments, holding)
                 _old_result = st.session_state.get("result") if built else None
+                # Dec 9, 2026: a rebuild for hand edits (not Build) moves as little else as it can
+                hand_edit = built and not S.run_pressed and restore_ver is None
                 st.session_state.result = solve(inp, start, end, time_limit_s=time_limit, makeup_closures=makeup,
                                                 previous=prev, previous_pattern=prev_pat, restore=restore,
-                                                locked_free=locked_free)
+                                                locked_free=locked_free,
+                                                keep_weight=WEIGHTS["keep_hand_edit"] if hand_edit else None)
                 if restore_ver is not None and not st.session_state.result.ok:
                     # The version can't come back exactly with today's inputs. Rather than leave no
                     # schedule at all, rebuild as close to it as possible.
