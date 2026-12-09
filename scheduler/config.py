@@ -528,6 +528,11 @@ WEIGHTS = {
     #   teams get the weekday times first (Dec 8, 2026: above an assistant missing or a locals sub, so
     #   other teams move to the weekend for them).
     "lead_in_weekend": 16000,
+    # - A tough week's practice made up in the week before or after (the 3rd that week): Dec 9, 2026, below
+    #   a tournament's rest day and a head coach's no-date (was as important as any missed practice).
+    "missed_makeup": 14000,
+    # - A 3rd practice in a week goes on the weekend when it can (Dec 9, 2026): 3 weekday practices cost.
+    "third_on_weekday": 2500,
     # - 14s can practice at 7:20, but go earlier whenever possible (above a Friday 7:20 or a
     #   back-to-back day, below a weekend practice).
     "fourteens_late": 2500,

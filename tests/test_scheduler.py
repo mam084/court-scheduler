@@ -3215,3 +3215,34 @@ def test_weekend_rules_order():
     assert W["weekend"] < W["wish_day_miss"]
     assert W["lead_in_weekend"] > W["weekend_without_weekday"] + W["weekend"]
     assert W["weekend_without_weekday"] > W["assistant_nodate"] + W["weekend"]
+
+
+def test_tough_week_names_with_ampersand():
+    """Dec 9, 2026: '16-D&D' in a tough week's teams is one team, not '16-D' and 'D'."""
+    teams = [{"team": "16-D&D", "age": 16, "head_coach": "Danielle"}, {"team": "16-Bella", "age": 16}]
+    inp = _tough(_inp(teams), [{"week": "11/10/2026", "teams": "16-D&D, 16-Bella", "lighter": "after"}])
+    data = clean(inp, *NOV)
+    assert (("16-D&D", date(2026, 11, 8)) in data.lighter) and (("16-Bella", date(2026, 11, 8)) in data.lighter)
+    assert not any("isn't a team" in w for w in data.warnings)
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_makeup_never_the_day_before_a_tournament_and_third_goes_to_the_weekend():
+    """Dec 9, 2026 (15-Madi, Fri 1/8 before the West Coast Classic): a tough week's makeup gives way to a
+    tournament's rest day, the 3rd practice goes on the weekend when it can, and the lighter week's one
+    practice stays on a weekday."""
+    teams = [{"team": f"15-T{i}", "age": 15, "head_coach": f"C{i}"} for i in range(2)]
+    tourn = [{"name": "Classic", "type": "Travel", "start_date": "11/14/2026", "end_date": "11/16/2026",
+              "teams": "15-T0, 15-T1"}]
+    inp = _with_tournaments(_inp(teams, weekends=[{"date": d, "open": "9AM-9PM"} for d in
+                                                  ("11/8/2026", "11/22/2026")]), tourn)
+    inp = _tough(inp, [{"week": "11/15/2026", "teams": "15-T0, 15-T1", "lighter": "before"}])
+    r = solve(inp, *NOV, time_limit_s=20)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    assert not pr["date"].isin([date(2026, 11, 13), date(2026, 11, 17)]).any()  # the rest days around it
+    for n in ("15-T0", "15-T1"):
+        mine = pr[pr["name"] == n]
+        wk = mine[mine["date"].map(week_start) == date(2026, 11, 8)]
+        assert len(wk) == 3 and (wk["date"].map(lambda d: d.weekday()) >= 5).sum() == 1, wk
+        light = mine[mine["date"].map(week_start) == date(2026, 11, 15)]
+        assert len(light) == 1 and light["date"].iloc[0].weekday() < 5, light

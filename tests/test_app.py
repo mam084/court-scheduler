@@ -275,9 +275,12 @@ def test_hand_placed_practice_can_be_moved_again_and_removed(db):
         a = at.session_state["result"].assignments
         return a[(a["kind"] == "Practice") & (a["name"] == team)].sort_values("date")
 
-    first = practices().iloc[0]
+    pr_ = practices()
+    first = pr_[pr_["date"].map(lambda x: x.weekday()) < 5].iloc[0]  # a weekday one (Dec 2026: weekends used now)
     d, old_slot = first["date"], first["slot"]
     pk = f"{team}_{d}_{old_slot}"
+    pick = at.selectbox(key=f"ed_pick_{team}")
+    pick.set_value(next(o for o in pick.options if f"{d:%a %b %-d}" in o and old_slot in o)).run()
     move_btn = next(b for b in at.button if b.label == "Move it")
     assert move_btn.disabled  # nothing changed yet
     others = [s for s in ("3:45", "5:30", "7:20") if s != old_slot]
@@ -1989,7 +1992,9 @@ def test_admin_changes_a_practices_hours(db):
     assert at.session_state["result"] is result_before   # nothing rebuilt
     saved = db.get(pid)["payload"]["inputs"]["Hours"]
     assert any(r["team"] == team and r["end"] == "8 PM" for r in saved)
-    next(b for b in at.button if b.label == "Back to normal hours").click().run()
+    btns = [b for b in at.button if b.label == "Back to normal hours"]
+    assert btns, ([b.label for b in at.button], team, d)
+    btns[0].click().run()
     assert not at.exception and not len(at.session_state["inp"].hours)
 
 
