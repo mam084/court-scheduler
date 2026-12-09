@@ -3192,4 +3192,5 @@ def test_team_dates_month_end_tournaments():
     h = team_dates_print_html(SimpleNamespace(start=date(2027, 1, 1), end=date(2027, 1, 31), assignments=a,
                                               tournaments=tn, pattern=pd.DataFrame()))
     assert h.count('<span>30, 31</span>') == 2
+    assert h.count('<div class="pt-end"><span>30, 31</span></div>') == 2  # grows left, inside the month
     assert 'title="Bash"><span>–Feb 1</span>' in h and 'title="Cup"' not in h
