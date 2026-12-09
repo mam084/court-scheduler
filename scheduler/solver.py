@@ -517,8 +517,6 @@ def solve(
                     cost += WEIGHTS["holiday_double" if any(
                         lp.runs_on(d) and set(lp.coaches) & set(team.staff) for lp in data.locals)
                         else holiday_days[d]]
-                if d.weekday() >= 5 and week_start(d) in lead_in_weeks[team.name]:
-                    cost += WEIGHTS["lead_in_weekend"]  # a tournament weekend coming: weekdays only
                 if s == "7:20" and d.weekday() == 4:
                     cost += WEIGHTS["friday_late"]
                 if s in ("7:20", "7PM") and set(team.staff) & coach_eve[d]:
@@ -831,8 +829,11 @@ def solve(
                     m.Add(sk <= terms[-1])
                 terms.append(sk)
                 lost = target - k + 1  # which practice of the week this one is
-                obj.append((WEIGHTS["missed_extra"] if lost > 2 + mk else w if (lost >= 2 or target == 1) else 4 * w)
-                           * sk)
+                # Dec 9, 2026: a tough week's makeup (the 3rd practice) gives way to a tournament's rest day
+                # and a head coach's no-date, so it isn't forced onto the day before a tournament.
+                obj.append((WEIGHTS["missed_extra"] if lost > 2 + mk
+                            else WEIGHTS["missed_makeup"] if mk and lost > target - mk
+                            else w if (lost >= 2 or target == 1) else 4 * w) * sk)
             # Extra practices placed by hand sit on top: they don't count toward the target.
             m.Add(sum(terms) >= target - (sum(y_day(t, d) for d in wdates) - extras[t, ws]))
             short_vars[t, ws] = (terms, target)
@@ -924,7 +925,7 @@ def solve(
         m.Add(got >= tgt - es)
         # never a 3rd practice in both weeks
         m.Add(got <= sum(teams[t].per_week + makeups_.get((n, w_), 0) for w_ in (wb, wa)) + 1)
-        obj.append(WEIGHTS["missed_practice"] * teams[t].priority * es)
+        obj.append(WEIGHTS["missed_makeup"] * es)  # Dec 9, 2026: was as important as any missed practice
         either_short[n, wb, wa] = es
 
     # A fixed weekly practice (Dec 2026, "Always" on the Edit practices tab: 14-Ari every Thursday at
@@ -985,6 +986,36 @@ def solve(
     # ---- Dec 8, 2026 rules -------------------------------------------------------------------
     for t in T:
         team = teams[t]
+        # A tournament weekend coming: both practices on weekdays first. A weekend practice that week
+        # only on top of two weekday ones (a 3rd practice, Dec 9, 2026).
+        for ws, wdates in weeks.items():
+            if ws not in lead_in_weeks[team.name]:
+                continue
+            wk = [y[t, d, s_] for d in wdates if d.weekday() >= 5 for s_ in slots_on(d) if (t, d, s_) in y]
+            if not wk:
+                continue
+            wkday = [y[t, d, s_] for d in wdates if d.weekday() < 5 for s_ in slots_on(d) if (t, d, s_) in y]
+            two = m.NewBoolVar(f"twowd_{t}_{ws}")
+            if wkday:
+                m.Add(sum(wkday) >= 2).OnlyEnforceIf(two)
+            else:
+                m.Add(two == 0)
+            for v in wk:
+                bad = m.NewBoolVar(f"leadwk_{t}_{len(obj)}")
+                m.Add(bad >= v - two)
+                obj.append(WEIGHTS["lead_in_weekend"] * bad)
+        # A team with 3 practices in a week: the 3rd goes on the weekend when it can (Dec 9, 2026).
+        for ws, wdates in weeks.items():
+            goal = week_target(ws, team.per_week) + makeups_.get((team.name, ws), 0) + either_bonus[team.name, ws]
+            if goal < 3:
+                continue
+            wk = [y[t, d, s_] for d in wdates if d.weekday() >= 5 for s_ in slots_on(d) if (t, d, s_) in y]
+            wkday = [y[t, d, s_] for d in wdates if d.weekday() < 5 for s_ in slots_on(d) if (t, d, s_) in y]
+            if not wk or not wkday:
+                continue
+            third = m.NewBoolVar(f"thirdwd_{t}_{ws}")  # 3+ weekday practices that week
+            m.Add(sum(wkday) <= 2 + 5 * third)
+            obj.append(WEIGHTS["third_on_weekday"] * third)
         # Monday + Friday is a bad week, and never two in a row (nor a usual week of Mon/Fri).
         mf = {}
         for ws, wdates in (weeks.items() if team.per_week < 3 else []):  # 3 a week is Mon/Wed/Fri

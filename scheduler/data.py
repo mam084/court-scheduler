@@ -1975,7 +1975,7 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
         how = "" if blank(r.get("lighter")) else str(r["lighter"]).strip().lower()
         if not how or how.startswith("n"):
             continue
-        listed = parse_names(r.get("teams")) if not blank(r.get("teams")) else []
+        listed = parse_list(r.get("teams")) if not blank(r.get("teams")) else []
         unknown = [x for x in listed if x not in team_names_]
         if unknown:
             warnings.append(f"{row}: {', '.join(unknown)} isn't a team")
