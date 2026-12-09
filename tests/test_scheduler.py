@@ -132,22 +132,26 @@ def test_age_rules_are_hard():
 
 @pytest.mark.usefixtures("alone_ok")
 def test_late_ok_exception_allows_7_20_but_avoids_it():
+    """Dec 8, 2026: 14s can practice at 7:20 (late_ok now only matters for 13s and under), but go
+    earlier whenever possible. 13s still can't, unless late_ok."""
     teams = [{"team": "14 Black", "age": 14, "head_coach": "Sam", "late_ok": "Yes"},
-             {"team": "14 Gold", "age": 14, "head_coach": "Lee"}]
+             {"team": "14 Gold", "age": 14, "head_coach": "Lee"},
+             {"team": "13 Gold", "age": 13, "head_coach": "Kim"},
+             {"team": "13 Black", "age": 13, "head_coach": "Ray", "late_ok": "Yes"}]
     data = clean(_inp(teams), *NOV)
-    assert data.teams[0].allowed("7:20") and not data.teams[1].allowed("7:20")
-    # With 5:30 free, the exception isn't used...
+    allowed = {t.name: t.allowed("7:20") for t in data.teams}
+    assert allowed == {"14 Black": True, "14 Gold": True, "13 Gold": False, "13 Black": True}
+    # With 5:30 free, nobody goes late...
     r = solve(_inp(teams), *NOV, time_limit_s=10)
     assert not (r.assignments["slot"] == "7:20").any()
-    # ...but when 3:45 and 5:30 are blocked, 14 Black goes late. 14 Gold can't
-    # go late, so its no-dates are broken (and flagged) to keep 2 a week.
+    # ...but when 3:45 and 5:30 are blocked, the 14s go late rather than break their no-dates.
+    teams = teams[:2]
     avail = [{"who": t, "type": "No", "times": "3:45, 5:30"} for t in ("14 Black", "14 Gold")]
     r = solve(_inp(teams, avail), *NOV, time_limit_s=10)
     pr = r.assignments
-    assert (pr[pr["name"] == "14 Black"]["slot"] == "7:20").all() and len(pr[pr["name"] == "14 Black"])
-    gold = pr[pr["name"] == "14 Gold"]
-    assert len(gold) and not (gold["slot"] == "7:20").any()
-    assert {b["team"] for b in r.broken} == {"14 Gold"}
+    for t in ("14 Black", "14 Gold"):
+        assert len(pr[pr["name"] == t]) and (pr[pr["name"] == t]["slot"] == "7:20").all()
+    assert not r.broken
     assert r.shortfalls.empty
 
 
@@ -234,7 +238,9 @@ def test_double_up_rewarded():
             {"team": "12-Robin", "choice": 1, "days": "Tue, Thu", "times": "5:30"}]
     r = solve(_inp(teams, wishlist=wish), *NOV, time_limit_s=10)
     assert r.metrics["double_ups"] >= 6
-    assert r.metrics["wishlist_pct"] == 100.0
+    # Dec 8, 2026: holidays are avoided (this setup leaves Thanksgiving open), so that week moves off
+    # Tue/Thu; every other week is on the wishlist.
+    assert r.metrics["wishlist_pct"] >= 75.0
 
 
 def test_parsing():
@@ -858,17 +864,21 @@ def _early_per_week(r):
     return early.groupby(["name", early["date"].map(week_start)]).size()
 
 
-def test_3_45_rotates_and_youngest_go_first():
+def test_3_45_rotates_and_is_shared_evenly():
     inp = _early_pressure_club()
     r = solve(inp, *NOV, time_limit_s=20)
     _check_hard_rules(inp, r)
     assert r.shortfalls.empty
     per_week = _early_per_week(r)
-    assert per_week.max() == 1, per_week[per_week > 1]  # shared, not doubled up on one team
-    # The 3 early spots go to the youngest teams first.
-    template = r.pattern
-    early_teams = set(template[template["slot"] == "3:45"]["team"])
-    assert {"12-Ana", "13-Bo"} <= early_teams
+    # shared, not doubled up on one team (Dec 8, 2026: Thanksgiving week, open here, is avoided)
+    per_week = per_week[[d != date(2026, 11, 22) for d in per_week.index.get_level_values(-1)]]
+    assert per_week.max() == 1, per_week[per_week > 1]
+    # Dec 8, 2026: shared evenly among the 12s, 13s and 14s (was youngest first)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    n345 = pr[pr["slot"] == "3:45"].groupby("name").size()
+    young = {t for t in pr["name"] if int(str(t)[:2]) <= 14}
+    counts = [int(n345.get(t, 0)) for t in young]
+    assert max(counts) - min(counts) <= 2, n345
 
 
 @pytest.mark.usefixtures("alone_ok")
@@ -1247,6 +1257,7 @@ def test_calendar_exports(tmp_path):
 def test_one_off_no_date_doesnt_move_the_usual_week():
     """A no-date in one week (here the team's Thanksgiving-week Wed) shouldn't
     push the usual week onto a day the team then leaves every other week."""
+    from scheduler.closures import all_holidays
     inp = simulate(6, 4, 4, seed=7, start=NOV[0], end=NOV[1])
     r = solve(inp, *NOV, time_limit_s=60)
     pat = r.pattern[r.pattern["team"] == "13 Black"]
@@ -1257,7 +1268,9 @@ def test_one_off_no_date_doesnt_move_the_usual_week():
     for p in r.pattern.itertuples():
         played = weekly[weekly["name"] == p.team]
         full = played.groupby("wk").size()
-        full = set(full[full == 2].index)
+        # Dec 8, 2026: holiday weeks (Veterans Day, Thanksgiving: open in this setup) move around them
+        hol = all_holidays(2026)
+        full = {w for w in full[full == 2].index if not any(w + timedelta(days=i) in hol for i in range(7))}
         if len(full) < 3:
             continue  # a late starter whose only weeks are disrupted (a no-date, Thanksgiving) proves nothing
         # A usual 7:20 moved up to an open 5:30 that night still follows the usual week (Nov 2026).
@@ -1344,7 +1357,11 @@ def test_team_can_have_three_practices_a_week():
              {"team": "16-Bea", "age": 16}]
     r = solve(_inp(teams), *NOV, time_limit_s=15)
     pr = r.assignments[r.assignments["kind"] == "Practice"]
-    full_weeks = [w for w, g in r.practice_counts.groupby("week_of") if (g["target"] >= 2).all()]
+    # Dec 8, 2026: holidays are avoided, so weeks with one (open in this setup) can come up a 3rd short
+    from scheduler.closures import all_holidays
+    hol = all_holidays(2026)
+    full_weeks = [w for w, g in r.practice_counts.groupby("week_of") if (g["target"] >= 2).all()
+                  and not any(w + timedelta(days=i) in hol for i in range(7))]
     counts = _per_week(pr, "18 Black")
     assert all(counts[w] == 3 for w in full_weeks)
     assert all(_per_week(pr, "16-Bea")[w] == 2 for w in full_weeks)
@@ -1361,7 +1378,7 @@ def test_extra_practice_goes_on_top():
     pr = r.assignments[r.assignments["kind"] == "Practice"]
     wk = week_start(date(2026, 11, 13))
     assert _per_week(pr, "16-Bea")[wk] == 3
-    row = pr[(pr["date"] == date(2026, 11, 13))].iloc[0]
+    row = pr[(pr["date"] == date(2026, 11, 13)) & (pr["slot"] == "7:20")].iloc[0]
     assert row["extra"] == True and row["pinned"] == True  # noqa: E712
 
 
@@ -1924,7 +1941,7 @@ def test_paper_tournaments_on_first_page_and_locals_share_a_line():
     only = '<span class="last">1</span><span class="last">ONLY</span>'   # each is its program's only one
     # Nov 30, 2026: local tournaments are only on their courts, not in the day's header
     assert 'class="note">Boys Local' not in first and f"<b>Boys Local{only}</b>" in first
-    assert "Far Away Cup (boys travel)" in first                         # 15 Black is a boys team
+    assert "Far Away Cup (boys)" in first                         # 15 Black is a boys team
     assert 'class="note"' not in second and "Girls Local" in second      # still on the court it uses
 
 
@@ -2191,7 +2208,8 @@ def test_coach_girls_team_before_boys_team():
             {"team": "18-Wes", "choice": 1, "days": "Mon, Wed", "times": "7:20"}]
     r = solve(_inp(teams, wishlist=wish), *NOV, time_limit_s=10)
     pr = r.assignments[r.assignments["kind"] == "Practice"]
-    assert (pr["date"].map(lambda d: d.weekday()) .isin([0, 2])).mean() > 0.9   # still their asked-for days
+    # still their asked-for days (Dec 8, 2026: but not on Veterans Day, a holiday)
+    assert (pr["date"].map(lambda d: d.weekday()) .isin([0, 2])).mean() > 0.85
 
 
 def test_net_heights_and_order():
@@ -2846,7 +2864,7 @@ def test_local_tournament_ending_early_frees_later_times():
     t = next(x for x in data.tournaments if x.kind == "local")
     assert t.until == (15, 0) and t.until_label == "3 PM"
     h = paper_weeks_html(pd.DataFrame(columns=["date", "court", "slot", "kind", "name"]), s, e, {}, data.tournaments)
-    assert "until 3 PM" in h and "until 7 PM" not in h
+    assert "until" not in h  # Dec 8, 2026: no end time on the paper sheets (it isn't known ahead)
 
 
 # ------------------------------------------------- programs at their own hours (Nov 20, 2026) --
@@ -3056,8 +3074,8 @@ def test_paper_print_one_team_travel_and_privates_band():
     data = clean(inp, *NOV)
     r = solve(inp, *NOV, time_limit_s=10)
     h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
-    assert "S14-B · Vegas Classic (boys travel)" in h
-    assert "Big Qualifier (travel)" in h and "· Big Qualifier" not in h
+    assert "S14-B · Vegas Classic (boys)" in h
+    assert "Big Qualifier" in h and "(travel)" not in h and "· Big Qualifier" not in h
 
 
 def test_saved_own_hours_program_shows_on_a_fresh_app():
@@ -3075,3 +3093,64 @@ def test_saved_own_hours_program_shows_on_a_fresh_app():
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                        cwd=__import__("pathlib").Path(__file__).resolve().parents[1])
     assert r.returncode == 0, r.stderr
+
+
+def test_big_tournament_teams_in_short():
+    """Dec 8, 2026: which of our teams go to a big tournament, in short, on the paper court sheets."""
+    from scheduler.paper import teams_summary
+    girls = [(f"{a}-{c}", "SDVBC", a) for a in (14, 15, 16, 17) for c in "ABE"]
+    boys = [("15 Black", "Seaside", 15), ("16 Black", "Seaside", 16)]
+    going = ["14-A"] + [n for n, _, a in girls if a in (15, 16, 17) and n != "16-E"]
+    txt = teams_summary(going, girls + boys)
+    assert txt == "14-A, 15s–17s girls, no 16-E", txt
+    assert teams_summary(["15 Black", "16 Black"], girls + boys).endswith("15s–16s boys")
+
+
+def test_paper_sheet_local_tourney_no_box_no_end_and_no_travel_word():
+    from types import SimpleNamespace
+    from scheduler.paper import boys_label
+    tn = SimpleNamespace(kind="travel", name="West Coast Classic", club="", teams=["16 Black", "17 Black"])
+    assert "travel" not in boys_label(tn).lower()
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_holidays_mon_fri_and_weekends_from_9am():
+    """Dec 8, 2026 rules: MLK Day and the Sunday before are avoided, Mon+Fri weeks are avoided, and
+    weekend practices start at 9 AM."""
+    teams = [{"team": f"16-T{i}", "age": 16} for i in range(3)]
+    jan = (date(2027, 1, 10), date(2027, 1, 23))
+    r = solve(_inp(teams, weekends=[{"date": "01/17/2027", "open": "9AM-9PM"}]), *jan, time_limit_s=15)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    assert not pr["date"].isin([date(2027, 1, 17), date(2027, 1, 18)]).any()
+    for (t, ws), g in pr.groupby(["name", pr["date"].map(week_start)]):
+        assert not {0, 4} <= {d.weekday() for d in g["date"]}, (t, ws)
+    # a team that can only practice on a weekend starts at 9
+    no = [{"who": "16-A", "type": "No", "days": "Mon-Fri"}, {"who": "16-B", "type": "No", "days": "Mon-Fri"}]
+    teams = [{"team": "16-A", "age": 16, "practices": 1}, {"team": "16-B", "age": 16, "practices": 1}]
+    r = solve(_inp(teams, no, weekends=[{"date": "11/07/2026", "open": "9AM-9PM"}]),
+              date(2026, 11, 1), date(2026, 11, 7), time_limit_s=10)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    assert set(pr["slot"]) == {"9AM"}
+
+
+def test_practice_added_on_published_dates_is_published():
+    from types import SimpleNamespace
+    from scheduler.changes import with_added
+    base = pd.DataFrame([{"date": date(2026, 12, 8), "day": "Tue", "slot": "5:30", "court": 1, "kind": "Practice",
+                          "name": "16-A"}])
+    ver = {"id": "1", "label": "Official", "start": "2026-12-06", "end": "2026-12-19",
+           "practices": [{"date": "2026-12-08", "slot": "5:30", "court": 1, "name": "16-A"}]}
+    more = pd.concat([base, base.assign(date=date(2026, 12, 10), day="Thu")], ignore_index=True)
+    res = SimpleNamespace(assignments=more, pattern=pd.DataFrame(), start=date(2026, 12, 6),
+                          end=date(2026, 12, 19), openings=[])
+    out = with_added([ver], res)
+    assert len(out[-1]["practices"]) == 2 and out[-1]["id"] == "1"
+
+
+def test_weak_spots_list():
+    from scheduler.weakness import weaknesses
+    a = pd.DataFrame([{"date": date(2026, 12, 7), "slot": "5:30", "kind": "Practice", "name": "16-A"},
+                      {"date": date(2026, 12, 11), "slot": "7:20", "kind": "Practice", "name": "16-A"},
+                      {"date": date(2026, 12, 19), "slot": "9AM", "kind": "Practice", "name": "16-B"}])
+    w = weaknesses(a)
+    assert {"mon_fri", "fri_late", "weekend_first", "weekend"} <= set(w["key"])

@@ -99,16 +99,21 @@ def render():
             # Worked out now: the file itself is only built when the button is clicked, after this run.
             order, sections, title_ = team_order(), team_sections(), st.session_state.get("project_name") or ""
             coaches = team_coaches()
-            _before = dates.week_before(start)
+            # Dec 8, 2026: every team's dates cover whole months, even if not all of it is scheduled yet.
+            import calendar as _cal
+            _m0 = start.replace(day=1)
+            _m1 = end.replace(day=_cal.monthrange(end.year, end.month)[1])
+            _wm = dates.window(_m0, _m1)[0] or _win()
+            _before = dates.week_before(_m0)
             e1, e2 = st.columns(2)
             e1.download_button("Every team's dates · print", lambda: team_dates_print_html(
-                                   _win(), closures, order, title_, sections, coaches, _before).encode(),
-                               f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html", key="team_print_cal",
+                                   _wm, closures, order, title_, sections, coaches, _before).encode(),
+                               f"team_dates_{_m0:%Y%m%d}-{_m1:%Y%m%d}.html", mime="text/html", key="team_print_cal",
                                width="stretch",
                                help="Like the handwritten sheet: each team's coaches and practice dates, tournament "
                                     "days circled, from the week before to the next tournament. One portrait page.")
             e2.download_button("Every team's dates (Excel)", lambda: team_dates_excel(
-                                   _win(), closures, order, title_, sections),
-                               f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", key="team_dates_cal", width="stretch",
+                                   _wm, closures, order, title_, sections),
+                               f"team_dates_{_m0:%Y%m%d}-{_m1:%Y%m%d}.xlsx", key="team_dates_cal", width="stretch",
                                help="One row per team with every practice and tournament date; tournament days are "
                                     "circled.")

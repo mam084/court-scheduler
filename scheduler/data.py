@@ -1257,6 +1257,9 @@ class Tournament:
     program: str = ""         # local: the locals program running it
     side: str = ""            # local: "Girls" / "Boys" (its program's side), for its colors
     until: tuple = LOCAL_TOURNAMENT_END  # local: when it gives its courts back (7 PM unless it ends early)
+    # travel: a local tourney (somewhere else) our teams play in (Dec 8, 2026): boxed, not circled, on
+    # the every-team's-dates sheet, and left off the court sheets. Typed "Travel (local)".
+    team_local: bool = False
 
     def covers(self, d: date) -> bool:
         return self.start <= d <= self.end
@@ -1853,7 +1856,8 @@ def clean(inp: ScheduleInput, start: date | None = None, end: date | None = None
             tournaments.append(Tournament(name, kind, t_start, t_end, t_teams,
                                           courts if kind == "local" else [], coaches, club, ages,
                                           next((lp.name for lp in locals_ if lp.name.lower() == prog.lower()), prog),
-                                          side if kind == "local" else "", until))
+                                          side if kind == "local" else "", until,
+                                          kind == "travel" and "local" in kind_raw))
         except (ValueError, TypeError, KeyError) as e:
             errors.append(f"{row}: {e}")
 

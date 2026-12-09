@@ -117,12 +117,13 @@ def render():
         def _win():
             return _w
         progs = list(S.cleaned.locals) if S.cleaned is not None else []
+        _all_teams = [(t.name, t.club, t.age) for t in S.cleaned.teams] if S.cleaned is not None else []
 
         d0, d1, d2 = st.columns(3)
         d0.download_button("Printable weeks · paper style", type="primary", width="stretch",
                            data=lambda: (lambda r: paper_weeks_html(
                                r.assignments, start, end, closures, r.tournaments, title_, privs, r.practice_counts,
-                               show_lc, block_days=r.weekend_dates, locals_=progs).encode())(_win()),
+                               show_lc, block_days=r.weekend_dates, locals_=progs, all_teams=_all_teams).encode())(_win()),
                            file_name=f"court_sheets_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html",
                            help="Like the sheets on the board: every timeslot on every court is a line, blank where "
                                 "it's open so privates and changes can be written in. Two landscape pages a week. "
@@ -143,15 +144,20 @@ def render():
         if S.CAN:
             # Worked out now: the file itself is only built when the button is clicked, after this run.
             order, sections, coaches = team_order(), team_sections(), team_coaches()
-            _before = dates.week_before(start)
+            # Dec 8, 2026: every team's dates cover whole months, even if not all of it is scheduled yet.
+            import calendar as _cal
+            _m0 = start.replace(day=1)
+            _m1 = end.replace(day=_cal.monthrange(end.year, end.month)[1])
+            _wm = dates.window(_m0, _m1)[0] or _win()
+            _before = dates.week_before(_m0)
             e1, e2 = st.columns(2)
             e1.download_button("Every team's dates · print", lambda: team_dates_print_html(
-                                   _win(), closures, order, title_, sections, coaches, _before).encode(),
-                               f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html", width="stretch",
+                                   _wm, closures, order, title_, sections, coaches, _before).encode(),
+                               f"team_dates_{_m0:%Y%m%d}-{_m1:%Y%m%d}.html", mime="text/html", width="stretch",
                                help="Like the handwritten sheet: each team's coaches and practice dates, tournament "
                                     "days circled, from the week before to the next tournament. One portrait page.")
             e2.download_button("Every team's dates (Excel)", lambda: team_dates_excel(
-                                   _win(), closures, order, title_, sections),
-                               f"team_dates_{start:%Y%m%d}-{end:%Y%m%d}.xlsx", width="stretch",
+                                   _wm, closures, order, title_, sections),
+                               f"team_dates_{_m0:%Y%m%d}-{_m1:%Y%m%d}.xlsx", width="stretch",
                                help="One row per team (girls, then boys, in pecking order) with every practice and "
                                     "tournament date, tournament days circled. One page wide, landscape.")

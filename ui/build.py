@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from scheduler import ScheduleInput, solve
-from scheduler.changes import pattern_of, practices_of
+from scheduler.changes import pattern_of, practices_of, with_added
 from scheduler.data import COLUMNS, empty
 from scheduler.storage import MAIN_ID
 from scheduler.views import range_label
@@ -175,6 +175,10 @@ def run():
                         st.error("That couldn't be scheduled, so nothing changed. The schedule is as it was.")
                 if restore_ver is not None:
                     st.session_state.base_version = restore_ver["id"]
+                if locked_free is not None and st.session_state.result.ok and published:
+                    # Dec 8, 2026: a practice added on published dates (by hand or by approving a coach's
+                    # request) is published right away: it goes into the published version, no Publish needed.
+                    st.session_state.published = with_added(published, st.session_state.result)
                 st.session_state.pop("pending_rebuild", None)
                 st.session_state.pop("staged", None)
                 st.session_state.pending_prefs = []

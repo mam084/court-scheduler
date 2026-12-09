@@ -8,6 +8,7 @@ import streamlit as st
 from scheduler.changes import burden, practices_of
 from scheduler.coach_load import BAD_SCORE, bad_coaches, coach_flags, coach_scores
 from scheduler.views import practice_counts_html
+from scheduler.weakness import CHECKS, share_345, weaknesses
 from ui import dates
 from ui.common import mine
 from ui.state import S
@@ -27,6 +28,7 @@ def render():
     else:
         from ui.header import summary_numbers
         summary_numbers()
+        _weak_spots(result, cleaned, COACH_VIEW)
         st.subheader("Practices per team, per week")
         st.caption("Red = short of the team's weekly target. Grey = no target that week (cut off by the date "
                    "range, or before the team's season starts).")
@@ -109,3 +111,43 @@ def render():
             st.dataframe(iss.rename(columns={"severity": "Severity", "team": "Team", "week_of": "Week of",
                                              "issue": "Issue", "detail": "Why"}),
                          hide_index=True, width="stretch")
+
+
+def _weak_spots(result, cleaned, coach_view):
+    """Dec 8, 2026: the schedule's weak spots first, one line per rule that had to bend, worst first,
+    each opening to where it happened."""
+    st.subheader("Weak spots")
+    teams = cleaned.teams if cleaned else []
+    w = weaknesses(result.assignments, teams, result.tournaments, cleaned.locals if cleaned else [],
+                   result.start, result.end, result.shortfalls)
+    if coach_view:
+        w = w[w["team"].map(mine)]
+    if not len(w):
+        st.success("No weak spots: every rule held.")
+    else:
+        hi = w[w["severity"] == "High"]
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Serious", len(hi))
+        c2.metric("Worth a look", int((w["severity"] == "Medium").sum()))
+        c3.metric("Minor", int((w["severity"] == "Low").sum()))
+        icon = {"High": "🔴", "Medium": "🟠", "Low": "⚪"}
+        for key, title, sev, what in CHECKS:
+            g = w[w["key"] == key]
+            if not len(g):
+                continue
+            teams_hit = g["team"].nunique()
+            label = f"{icon[sev]} **{title}**: {len(g)} ({teams_hit} team{'s' if teams_hit != 1 else ''})"
+            with st.expander(label, expanded=False):
+                st.caption(what)
+                per = (g.groupby("team")["detail"].apply(lambda x: "; ".join(x)).reset_index()
+                       .rename(columns={"team": "Team", "detail": "When"}))
+                st.dataframe(per, hide_index=True, width="stretch")
+    if not coach_view and teams:
+        sh = share_345(result.assignments, teams)
+        if len(sh) and sh["at_3_45"].sum():
+            spread = int(sh["at_3_45"].max() - sh["at_3_45"].min())
+            with st.expander(f"3:45 share among the 12s–14s: {'even' if spread <= 2 else f'uneven (spread {spread})'}",
+                             expanded=False):
+                st.dataframe(sh, hide_index=True, width="stretch",
+                             column_config={"team": "Team", "at_3_45": st.column_config.ProgressColumn(
+                                 "3:45s", format="%d", min_value=0, max_value=max(1, int(sh["at_3_45"].max())))})
