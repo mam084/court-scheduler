@@ -113,7 +113,8 @@ def render():
                                 "Tournaments. Example rows show the format.")
 
     with st.expander("Solver settings", expanded=False, icon=":material/tune:"):
-        bound(st.slider, "Time limit (seconds)", "time_limit", min_value=5, max_value=120)
+        bound(st.slider, "Time limit (seconds)", "time_limit", min_value=5, max_value=300,
+              help="Longer lets it find bigger chains of swaps (Dec 2026: up to 5 minutes).")
         bound(st.checkbox, "Make up practices lost to closures", "makeup",
               help="A team whose usual day is a closure gets a makeup that week (another weekday or an open "
                    "weekend).")

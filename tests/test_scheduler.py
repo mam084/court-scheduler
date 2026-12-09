@@ -3323,3 +3323,17 @@ def test_assistants_yield_to_week_shape():
     w = weaknesses(pd.DataFrame([P(3, "A"), P(4, "A"), P(6, "A"), P(10, "B"), P(11, "B"), P(12, "B")]))
     assert "weekend_next_to_weekday" not in set(w[w["team"] == "A"]["key"])
     assert "weekend_next_to_weekday" in set(w[w["team"] == "B"]["key"])
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_sunday_extra_by_hand_makes_sun_mon_fine():
+    """Dec 9, 2026 (14-Ari, week of Jan 3): an extra practice added by hand on Sunday makes it a
+    3-practice week, so Monday right after it is fine."""
+    teams = [{"team": "14-A", "age": 14}]
+    wish = [{"team": "14-A", "choice": 1, "days": "Mon, Thu", "times": "5:30"}]
+    inp = _inp(teams, wishlist=wish, weekends=[{"date": "11/08/2026", "open": "9AM-9PM"}])
+    inp.overrides = pd.DataFrame([{"team": "14-A", "action": "Extra", "date": "11/08/2026", "days": "",
+                                   "time": "5PM", "court": "", "note": ""}], columns=COLUMNS["Overrides"])
+    r = solve(inp, date(2026, 11, 8), date(2026, 11, 14), time_limit_s=10)
+    pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "14-A")]
+    assert date(2026, 11, 9) in set(pr["date"]), pr[["date", "slot"]]

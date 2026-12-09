@@ -907,8 +907,11 @@ def solve(
                 m.Add(cons >= a + b - 1)
                 consec_vars[t, d] = cons
                 if d.weekday() == 6 and week_target(week_start(d), team.per_week) + makeups_.get(
-                        (team.name, week_start(d)), 0) + either_bonus[team.name, week_start(d)] >= 3:
-                    continue  # Dec 9, 2026: a 3-practice week can (and rather should) go Sun -> Mon
+                        (team.name, week_start(d)), 0) + either_bonus[team.name, week_start(d)] \
+                        + extras[t, week_start(d)] >= 3:
+                    # Dec 9, 2026: a 3-practice week can (and rather should) go Sun -> Mon; an extra practice
+                    # added by hand makes it a 3-practice week too (14-Ari's Sunday extra, week of Jan 3)
+                    continue
                 obj.append((WEIGHTS["consecutive_days"] + (WEIGHTS["sat_sun"] if d.weekday() == 5 else 0)
                             + (WEIGHTS["thu_fri"] if d.weekday() in (3, 4) else 0)  # Thu->Fri, Fri->Sat
                             # Dec 9, 2026: Sun->Mon and Fri->Sat (a weekend next to a weekday) are as bad as
