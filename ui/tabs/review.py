@@ -140,7 +140,7 @@ def _weak_spots(result, cleaned, coach_view):
             with st.expander(label, expanded=False):
                 st.caption(what)
                 per = (g.groupby("team")["detail"].apply(lambda x: "; ".join(x)).reset_index()
-                       .rename(columns={"team": "Team", "detail": "When"}))
+                       .rename(columns={"team": "Team or coach", "detail": "When"}))
                 st.dataframe(per, hide_index=True, width="stretch")
     if not coach_view and teams:
         sh = share_345(result.assignments, teams)

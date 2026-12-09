@@ -59,6 +59,7 @@ from .config import (
     WEEKEND_KEYS,
     WEIGHTS,
     back_to_back,
+    near_back_to_back,
     court_name,
     day_in_week,
     is_custom_slot,
@@ -1091,6 +1092,21 @@ def solve(
                         m.Add(bv <= y[b, d, s_b])
                         doubles.append(bv)
                         obj.append(-WEIGHTS["double_up"] * bv)
+    # A coach's team practice right before or after a program they run that day (Dec 8, 2026).
+    for t in T:
+        staff_t = set(teams[t].staff)
+        for d in open_dates:
+            progs = [lp.slot for lp in data.locals if lp.runs_on(d) and staff_t & set(lp.coaches)
+                     and lp.slot in SLOT_TIMES]
+            if not progs:
+                continue
+            for s_ in slots_on(d):
+                if (t, d, s_) in y and (t, d, s_) not in pinned and any(near_back_to_back(s_, ps) for ps in progs):
+                    obj.append(-WEIGHTS["double_up_program"] * y[t, d, s_])
+    for (t, wd, s_), v in p.items():  # the usual week too
+        if any(set(teams[t].staff) & set(lp.coaches) and lp.slot in SLOT_TIMES and lp.day == wd
+               and near_back_to_back(s_, lp.slot) and recurring_local(lp, wd, lp.slot) for lp in data.locals):
+            obj.append(-WEIGHTS["double_up_program"] * v)
     # The usual week gets the same reward, so double-ups are part of the regular week.
     for t1, t2 in sorted(pairs):
         for wd in WEEKDAYS:

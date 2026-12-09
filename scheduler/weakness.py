@@ -28,6 +28,9 @@ CHECKS = [
     ("holiday", "Practices on holidays", "Medium",
      "A practice on a holiday that isn't a coach doubling up with a locals program."),
     ("mon_fri", "Monday + Friday weeks", "Medium", "A bad week: practice early and late in the week only."),
+    ("missed_b2b", "Coaches not back to back", "Medium",
+     "A coach with sessions (their teams or programs they run) on different days of a week, none of them "
+     "right before or after another one: they could have been back to back on one day."),
     ("thu_fri", "Thursday then Friday", "Medium", "Back-to-back days at the end of the week."),
     ("back_to_back", "Other back-to-back days", "Low", "Two days in a row (some the coach asked for)."),
     ("fourteens_late", "14s at 7:20", "Low", "14s can go late, but earlier is better."),
@@ -114,7 +117,44 @@ def weaknesses(assignments: pd.DataFrame, teams=(), tournaments=(), locals_=(), 
                 add("weekend", team, d, f"{d:%a %b %-d} {s}")
             if str(getattr(r, "paired", "") or "").startswith("3 teams"):
                 add("paired", team, d, f"{d:%a %b %-d} {s}")
+    for coach, ws, txt in missed_back_to_backs(a, start, end):
+        add("missed_b2b", coach, ws, txt)
     out = pd.DataFrame(rows, columns=cols)
+    return out
+
+
+def missed_back_to_backs(assignments: pd.DataFrame, start: date | None = None, end: date | None = None):
+    """(coach, week, what) for each coach-week with 2+ sessions on different days and none of them back
+    to back with another of that coach's sessions (Dec 8, 2026). Sessions are the coach's team practices
+    and the programs they run."""
+    from .config import SLOT_TIMES, near_back_to_back
+    a = assignments
+    if not len(a) or "coach" not in a.columns:
+        return []
+    if start is not None:
+        a = a[(a["date"] >= start) & (a["date"] <= end)]
+    a = a.drop_duplicates(subset=["date", "slot", "name"])
+    sess: dict[str, set] = {}
+    for r in a.itertuples():
+        if r.slot not in SLOT_TIMES:
+            continue
+        for c in str(r.coach or "").split(";"):
+            c = c.strip()
+            if c and c.lower() != "nan":
+                sess.setdefault(c, set()).add((r.date, r.slot, str(r.name)))
+    out = []
+    for c, ss in sess.items():
+        by_week: dict[date, list] = {}
+        for x in ss:
+            by_week.setdefault(week_start(x[0]), []).append(x)
+        for ws, xs in sorted(by_week.items()):
+            if len({x[0] for x in xs}) < 2:
+                continue
+            paired = any(x[0] == y_[0] and x != y_ and near_back_to_back(x[1], y_[1]) for x in xs for y_ in xs)
+            if paired:
+                continue
+            txt = ", ".join(f"{n} {d:%a %-m/%-d} {s}" for d, s, n in sorted(xs))
+            out.append((c, ws, f"week of {ws:%b %-d}: {txt}"))
     return out
 
 
