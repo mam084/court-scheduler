@@ -449,7 +449,7 @@ WEIGHTS = {
     "break_team_nodate": 30000,
     "break_head_and_asst": 20000,
     "break_head_nodate": 15000,
-    "assistant_nodate": 8000,
+    "assistant_nodate": 5000,  # Dec 9, 2026: lowered (was 8000) so teams' weeks come first
     # An assistant away at a travel tournament with another team (Nov 2026): worse than a late
     # practice the night before their tournament ("coach_late_eve"), so the team moves to the
     # night before (Thu 7:20 ahead of a Friday tournament) rather than practice without them.
@@ -462,7 +462,7 @@ WEIGHTS = {
     #    no-date break, so a sub is asked for before a no-date is broken.
     #    An assistant on two teams at once costs the same.
     "locals_sub": 12000,
-    "assistant_conflict": 8000,
+    "assistant_conflict": 5000,  # Dec 9, 2026: lowered with assistant_nodate
     # Pairing: 3 teams sharing 2 courts, per extra team. The absolute last
     #    option: only when there's no court space left and the alternative is
     #    a team missing one of its 2 practices. Breaking no-dates, practicing
@@ -502,6 +502,7 @@ WEIGHTS = {
     # team or program, nothing at 5:30, a 7:20 team or program), Nov 2026: avoided even if
     # an assistant has to miss.
     "coach_gap": 10000,
+    "assistant_gap": 1500,  # Dec 9, 2026: the same wait for an assistant only
     # 7b. Fill every 5:30 court before using 7:20 (Nov 2026). Per 7:20
     #    practice that could have been in an empty 5:30 court that day.
     #    More than every time preference put together (wishlist time + "rather
@@ -540,8 +541,11 @@ WEIGHTS = {
     #   back-to-back day, below a weekend practice).
     "fourteens_late": 2500,
     # - Monday + Friday is a bad week; two of them in a row (or a usual week of Mon/Fri) is worse.
-    "mon_fri": 4000,  # Dec 9, 2026: raised (was 1500), and covers Sun/Mon + Fri/Sat weeks too
-    "mon_fri_repeat": 9000,
+    # Dec 9, 2026: a week at both ends (Mon+Fri, Sun+Fri, Mon+Sat, Sun+Sat) now outranks an assistant's
+    # no-date, conflict or wait (was 1500, then 4000)
+    "mon_fri": 6000,
+    "mon_fri_repeat": 9000,  # stays below a Fri -> Sat back-to-back
+    "three_in_a_row": 9000,  # Dec 9, 2026: 3 days in a row for a team
     # - A coach on Sunday and Monday (or Friday and Saturday) with two teams or a team and a program:
     #   rather both on the Sunday (Friday), back to back.
     "coach_split_weekend": 1200,

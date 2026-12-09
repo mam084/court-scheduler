@@ -114,10 +114,14 @@ def weaknesses(assignments: pd.DataFrame, teams=(), tournaments=(), locals_=(), 
             nxt = d + timedelta(days=1)
             if nxt not in dayset:
                 continue
-            if d.weekday() in (4, 6):  # Fri -> Sat, Sun -> Mon
-                add("weekend_next_to_weekday", team, d, f"{d:%a %b %-d} and {nxt:%a %b %-d}")
-                continue
             three = nxt + timedelta(days=1) in dayset or d - timedelta(days=1) in dayset
+            if d.weekday() in (4, 6):  # Fri -> Sat, Sun -> Mon
+                # Dec 9, 2026: Sun -> Mon is fine in a 3-practice week, unless it's 3 days in a row
+                if d.weekday() == 6 and len(by_week.get(week_start(d), [])) >= 3 and not three:
+                    continue
+                add("weekend_next_to_weekday", team, d, f"{d:%a %b %-d} and {nxt:%a %b %-d}"
+                    + (" (3 days in a row)" if three else ""))
+                continue
             if not three and len(by_week.get(week_start(d), [])) >= 3 and week_start(d) == week_start(nxt):
                 continue  # Dec 9, 2026: a 3-practice week can have two days in a row
             add("thu_fri" if d.weekday() == 3 else "back_to_back", team, d,
