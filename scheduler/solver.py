@@ -419,6 +419,7 @@ def solve(
             if d.weekday() == 0:
                 holiday_days.setdefault(d - timedelta(days=1), key)
     weekend_order = sorted(WEEKEND_KEYS, key=lambda k: SLOT_TIMES[k][0])
+    local_tourney_days = {d for d in open_dates for tn in data.tournaments if tn.kind == "local" and tn.covers(d)}
 
     y = {}
     broken = {}  # (t, d, s) -> details, for practices that land on a no-date
@@ -513,6 +514,8 @@ def solve(
                     cost += WEIGHTS["fourteens_late" if team.age == 14 else "late_exception"]
                 if d.weekday() >= 5 and s in weekend_order:  # Dec 8, 2026: weekends start at 9 AM
                     cost += WEIGHTS["weekend_later_block"] * weekend_order.index(s)
+                if d in local_tourney_days:  # Dec 9, 2026: not on a local tournament day, even with room
+                    cost += WEIGHTS["local_tourney_day"]
                 if d in holiday_days:  # Dec 8, 2026: MLK and the Sunday before, unless doubling up
                     cost += WEIGHTS["holiday_double" if any(
                         lp.runs_on(d) and set(lp.coaches) & set(team.staff) for lp in data.locals)

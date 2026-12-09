@@ -36,6 +36,8 @@ CHECKS = [
      "A coach with sessions (their teams or programs they run) on different days of a week, none of them "
      "right before or after another one: they could have been back to back on one day."),
     ("thu_fri", "Thursday then Friday", "Medium", "Back-to-back days at the end of the week."),
+    ("local_day", "Practices on a local tournament day", "Medium",
+     "A team practice on a day the club hosts a local tournament, even in the free hours."),
     ("back_to_back", "Other back-to-back days", "Low",
      "Two days in a row (some the coach asked for). Not counted in a week with 3+ practices, unless it's "
      "3 days in a row."),
@@ -130,6 +132,8 @@ def weaknesses(assignments: pd.DataFrame, teams=(), tournaments=(), locals_=(), 
                 add("fri_late", team, d, f"{d:%b %-d}")
             if d.weekday() >= 5:
                 add("weekend", team, d, f"{d:%a %b %-d} {s}")
+            if any(tn.kind == "local" and tn.start <= d <= tn.end for tn in tournaments):
+                add("local_day", team, d, f"{d:%a %b %-d} {s}")
             if str(getattr(r, "paired", "") or "").startswith("3 teams"):
                 add("paired", team, d, f"{d:%a %b %-d} {s}")
     for coach, ws, txt in missed_back_to_backs(a, start, end):

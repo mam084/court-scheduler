@@ -3064,8 +3064,8 @@ def test_programs_back_to_back_at_their_own_evening_hours():
     pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["date"] == date(2026, 11, 6))]
     assert not (pr["court"].isin([3, 4]) & (pr["slot"] == "7:20")).any()      # those courts are taken
     h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
-    i0, i1 = h.find("7:20-8:10"), h.find("8:10-9:10")
-    assert 0 < i0 < i1
+    # Dec 9, 2026: one line for the evening, Volley Up then LHS at 8:10
+    assert "Volley Up → HS Locals <small>8:10</small>" in h and "8:10-9:10" not in h
 
 
 def test_paper_print_one_team_travel_and_privates_band():
@@ -3109,7 +3109,7 @@ def test_big_tournament_teams_in_short():
     boys = [("15 Black", "Seaside", 15), ("16 Black", "Seaside", 16)]
     going = ["14-A"] + [n for n, _, a in girls if a in (15, 16, 17) and n != "16-E"]
     txt = teams_summary(going, girls + boys)
-    assert txt == "14-A, 15s–17s girls, no 16-E", txt
+    assert txt == "14-A, 15s–17s, no 16-E", txt  # Dec 9, 2026: girls ones don't say girls
     assert teams_summary(["15 Black", "16 Black"], girls + boys).endswith("15s–16s boys")
 
 
@@ -3283,3 +3283,30 @@ def test_hand_added_practice_counts_as_the_makeup():
     pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["name"] == "15-T0")]
     assert len(pr[pr["date"].map(week_start) == date(2026, 11, 8)]) == 3
     assert r.shortfalls[r.shortfalls["team"] == "15-T0"].empty
+
+
+def test_team_dates_days_before_scheduling_start_are_greyed():
+    """Dec 9, 2026: on the month's sheet, Jan 2 (before scheduling starts on the 3rd) sits left of the
+    start line, greyed, and doesn't count."""
+    from types import SimpleNamespace
+    from scheduler.prints import team_dates_print_html
+    a = pd.DataFrame([{"date": date(2027, 1, d), "slot": "5:30", "kind": "Practice", "name": "16-A", "coach": "X",
+                       "head": "X", "club": "SDVBC"} for d in (2, 5, 7)])
+    h = team_dates_print_html(SimpleNamespace(start=date(2027, 1, 1), end=date(2027, 1, 31), assignments=a,
+                                              tournaments=[], pattern=pd.DataFrame()),
+                              scheduled_from=date(2027, 1, 3))
+    assert '<th class="pt-prev">2</th>' in h and '<th class="pt-first">5</th>' in h
+    assert '<td class="pt-n">2</td>' in h
+
+
+@pytest.mark.usefixtures("alone_ok")
+def test_no_practices_on_a_local_tournament_day():
+    """Dec 9, 2026: a team practice stays off a day the club hosts a local tournament, even in the free
+    hours after it."""
+    teams = [{"team": f"15-T{i}", "age": 15} for i in range(4)]
+    tourn = [{"name": "SDVBC", "type": "Local", "start_date": "11/07/2026", "end_date": "11/07/2026",
+              "courts": "1-3", "program": ""}]
+    inp = _with_tournaments(_inp(teams, weekends=[{"date": "11/07/2026", "open": "9AM-9PM"}]), tourn)
+    r = solve(inp, *NOV, time_limit_s=10)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    assert not (pr["date"] == date(2026, 11, 7)).any()

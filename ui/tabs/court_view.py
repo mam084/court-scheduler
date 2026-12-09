@@ -152,7 +152,8 @@ def render():
             _before = dates.week_before(_m0)
             e1, e2 = st.columns(2)
             e1.download_button("Every team's dates · print", lambda: team_dates_print_html(
-                                   _wm, closures, order, title_, sections, coaches, _before).encode(),
+                                   _wm, closures, order, title_, sections, coaches, _before,
+                                   scheduled_from=start).encode(),
                                f"team_dates_{_m0:%Y%m%d}-{_m1:%Y%m%d}.html", mime="text/html", width="stretch",
                                help="Like the handwritten sheet: each team's coaches and practice dates, tournament "
                                     "days circled, from the week before to the next tournament. One portrait page.")
