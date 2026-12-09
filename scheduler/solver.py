@@ -125,6 +125,7 @@ def solve(
     previous_pattern: pd.DataFrame | None = None,
     restore: pd.DataFrame | None = None,
     locked_free: set | None = None,
+    keep_weight: int | None = None,
 ) -> ScheduleResult:
     """previous: an earlier schedule's assignments (e.g. the published one).
     Practices stay where they were unless something needs them to move.
@@ -1052,8 +1053,12 @@ def solve(
             early = [d for d in wdates if d.weekday() in (6, 0)]
             late = [d for d in wdates if d.weekday() in (4, 5)]
             mid = [d for d in wdates if d.weekday() in (1, 2, 3)]
-            if not early or not late or any((t, d_, s_) in pinned for d_ in early + late for s_ in slots_on(d_)):
-                continue  # a practice placed by hand on those days: the coach chose it
+            pin_e = any((t, d_, s_) in pinned for d_ in early for s_ in slots_on(d_))
+            pin_l = any((t, d_, s_) in pinned for d_ in late for s_ in slots_on(d_))
+            # placed by hand at both ends: the coach chose it. Dec 9, 2026: one end placed by hand (16 Black
+            # moved to Sunday) still keeps the other practice off the far end (it went to Friday).
+            if not early or not late or (pin_e and pin_l):
+                continue
             ea = [on_day(t, d_) for d_ in early]
             la = [on_day(t, d_) for d_ in late]
             ea = [x for x in ea if not isinstance(x, int)]
@@ -1338,7 +1343,9 @@ def solve(
                     prev_court[k] = int(r.court)
         for k, v in y.items():
             if k in prev_keys:
-                obj.append(-WEIGHTS["keep_previous"] * v)
+                # keep_weight: Dec 9, 2026, a hand edit's rebuild holds on harder, so only what the edit needs
+                # moves (moving 16 Black by hand rearranged other teams too)
+                obj.append(-(keep_weight if keep_weight is not None else WEIGHTS["keep_previous"]) * v)
             m.AddHint(v, 1 if k in prev_keys else 0)
     # A practice the solver puts on a day that already has a hand-placed
     # extra costs a little, so an extra doesn't pull a second practice onto
