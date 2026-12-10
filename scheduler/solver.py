@@ -28,6 +28,7 @@ Soft preferences (weights in config.py)
 
 from __future__ import annotations
 
+import os
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -112,6 +113,26 @@ class ScheduleResult:
 def week_start(d: date) -> date:
     """Weeks run Sunday-Saturday."""
     return _week_start(d)
+
+
+def _cp_solver(time_limit_s: float, seed: int) -> cp_model.CpSolver:
+    """The CP-SAT solver with its search limits.
+
+    Normally the limit is wall-clock seconds over 8 parallel workers, so a busier computer searches
+    less and can land on a different schedule. With COURT_DETERMINISTIC set (the tests set it) the
+    workers take turns on one thread and the limit is the solver's own work count, so the same input
+    always gives the same schedule however busy the machine is (Dec 9, 2026: tests failed now and then
+    on a loaded machine)."""
+    solver = cp_model.CpSolver()
+    solver.parameters.random_seed = seed
+    solver.parameters.num_search_workers = 8
+    if os.environ.get("COURT_DETERMINISTIC"):
+        solver.parameters.interleave_search = True
+        solver.parameters.max_deterministic_time = time_limit_s * float(os.environ["COURT_DETERMINISTIC"])
+        solver.parameters.max_time_in_seconds = max(120.0, time_limit_s * 20)  # a safety net only
+    else:
+        solver.parameters.max_time_in_seconds = time_limit_s
+    return solver
 
 
 def solve(
@@ -1360,10 +1381,7 @@ def solve(
             m.AddHint(v, 1 if k in pp else 0)
 
     m.Minimize(sum(obj))
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit_s
-    solver.parameters.num_search_workers = 8
-    solver.parameters.random_seed = seed
+    solver = _cp_solver(time_limit_s, seed)
     status = solver.Solve(m)
     status_name = solver.StatusName(status)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -2001,10 +2019,7 @@ def _assign_courts_day(booked, T, courts_on, weights, seed, time_limit_s, fixed_
             changes.append(-WEIGHTS["coach_stay"] * stay)
 
     m.Minimize(sum(changes))
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit_s
-    solver.parameters.num_search_workers = 8
-    solver.parameters.random_seed = seed
+    solver = _cp_solver(time_limit_s, seed)
     status = solver.Solve(m)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise RuntimeError("Court assignment failed, which shouldn't happen if stage 1 respected capacity.")

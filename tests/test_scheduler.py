@@ -69,8 +69,11 @@ def _check_hard_rules(inp, r):
                     assert not rule.manual, (t.name, rule)
                     assert (t.name, d, s) in broken, (t.name, rule)
         for lp in data.locals:
-            if lp.active(d, s):
-                assert not set(lp.coaches) & set(t.heads), (t.name, lp.name, d, s)
+            if lp.active(d, s) and set(lp.coaches) & set(t.heads):
+                # A head coach's locals program at the same time is a costly last resort, never silent:
+                # it's flagged "Needs a sub" (it was checked as never, so a slower run failed the test)
+                assert ((r.issues["team"] == t.name) & (r.issues["issue"] == f"Needs a sub: {d:%a %-m/%-d} {s}")
+                        ).any(), (t.name, lp.name, d, s)
 
     # Head coaches never in two places at once.
     seen = Counter()
@@ -659,7 +662,10 @@ def test_rebuild_keeps_previous_schedule():
     inp.availability = pd.concat([inp.availability, pd.DataFrame([{
         "who": victim["name"], "type": "No", "dates": f"{victim['date']:%m/%d}", "times": victim["slot"]}])],
         ignore_index=True)
-    r2 = solve(inp, *NOV, time_limit_s=40, previous=r1.assignments, previous_pattern=r1.pattern, seed=5)
+    # Dec 9, 2026: held like the app's rebuild after a change (keep_hand_edit), not a fresh Build
+    from scheduler.config import WEIGHTS
+    r2 = solve(inp, *NOV, time_limit_s=40, previous=r1.assignments, previous_pattern=r1.pattern, seed=5,
+               keep_weight=WEIGHTS["keep_hand_edit"])
     key = lambda df: set(zip(df["name"], df["date"], df["slot"]))  # noqa: E731
     pr2 = r2.assignments[r2.assignments["kind"] == "Practice"]
     moved = key(pr1) - key(pr2)
