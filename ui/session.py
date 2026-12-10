@@ -88,7 +88,7 @@ def _load_into_session(rec: dict, key: str | None = None):
         time_limit=int(settings.get("time_limit", 60)), makeup=bool(settings.get("makeup", True)),
         keep_prev=bool(settings.get("keep_prev", True)), published=published_,
         base_version=settings.get("base_version"), pending_prefs=list(settings.get("pending_prefs") or []),
-        dismissed=list(settings.get("dismissed") or []),
+        dismissed=list(settings.get("dismissed") or []), locked=bool(settings.get("locked", False)),
         periods=periods_, periods_dirty=set(), periods_deleted=set(),
         _db_stamp=str(rec["updated_at"]),
         _base=_bases(payload),
@@ -116,7 +116,8 @@ def period_entry() -> dict:
                          "keep_prev": st.session_state.get("keep_prev", True),
                          "base_version": st.session_state.get("base_version"),
                          "pending_prefs": list(st.session_state.get("pending_prefs") or []),
-                 "dismissed": list(st.session_state.get("dismissed") or [])},
+                 "dismissed": list(st.session_state.get("dismissed") or []),
+                 "locked": bool(st.session_state.get("locked"))},
             "result": result_to_dict(st.session_state.get("result")),
             "published": list(st.session_state.get("published") or [])}
 
@@ -152,8 +153,8 @@ def switch_period(key: str, new: tuple[date, date] | None = None):
         time_limit=int(settings.get("time_limit", 60)), makeup=bool(settings.get("makeup", True)),
         keep_prev=bool(settings.get("keep_prev", True)), published=published_,
         base_version=settings.get("base_version"), pending_prefs=list(settings.get("pending_prefs") or []),
-        dismissed=list(settings.get("dismissed") or []))
-    for k in ("w_range_start", "w_range_end"):
+        dismissed=list(settings.get("dismissed") or []), locked=bool(settings.get("locked", False)))
+    for k in ("w_range_start", "w_range_end", "w_locked"):
         st.session_state.pop(k, None)
     st.session_state._active_sig = payload_hash(period_entry())
 
@@ -291,7 +292,8 @@ def autosave():
     _settings = {"time_limit": time_limit, "makeup": makeup, "keep_prev": st.session_state.get("keep_prev", True),
                  "base_version": st.session_state.get("base_version"),
                  "pending_prefs": list(st.session_state.get("pending_prefs") or []),
-                 "dismissed": list(st.session_state.get("dismissed") or [])}
+                 "dismissed": list(st.session_state.get("dismissed") or []),
+                 "locked": bool(st.session_state.get("locked"))}
     # Building the whole payload is the slow part, so only do it when something
     # could have changed: the solved schedule, published versions, settings,
     # dates or any input table.

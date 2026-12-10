@@ -110,6 +110,17 @@ def run():
         _appr = st.session_state.pop("approving", None)
         if _appr is not None:  # nothing built on its dates yet: it goes in when they're scheduled
             st.session_state.flash = decided(_appr, "approved", st.session_state.pop("approving_note", ""))
+    if (S.run_pressed or resolve) and st.session_state.get("locked") \
+            and st.session_state.get("restore_version") is None:
+        # Dec 9, 2026: locked: nothing rebuilds these dates until the lock is off
+        if S.run_pressed:
+            st.warning("The schedule is locked, so it wasn't rebuilt. Turn off **Lock schedule** to rebuild.")
+        elif resolve:
+            st.session_state.pending_rebuild = "Changes that need the scheduler"
+        for k in ("holding", "overrides_backup", "rebuild_queue", "approving", "approving_note"):
+            st.session_state.pop(k, None)
+        S.update(run_pressed=False)
+        resolve = False
     if S.run_pressed or resolve:
         with st.spinner("Building the schedule…"):
             try:

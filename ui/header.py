@@ -270,8 +270,19 @@ def render():
     if "flash" in st.session_state:
         st.success(st.session_state.pop("flash"))
 
+    if CAN and result is not None and result.ok:
+        # Dec 9, 2026: Lock schedule: hand edits go in exactly as made; nothing rebuilds or publishes
+        def _set_lock():
+            st.session_state.locked = st.session_state.w_locked
+        st.toggle("🔒 Lock schedule", value=bool(st.session_state.get("locked")), key="w_locked",
+                  on_change=_set_lock,
+                  help="While locked, moving, adding or removing a practice by hand puts it in exactly as you "
+                       "made it: nothing else moves, nothing rebuilds and nothing is published. Publish when "
+                       "you're ready. Turn it off to let the scheduler rebuild again.")
+        if st.session_state.get("locked"):
+            st.caption("🔒 Locked: hand edits go in as they are. Nothing rebuilds or publishes until you say so.")
     staged = st.session_state.get("staged")
-    if CAN and staged and staged.get("what"):
+    if CAN and staged and staged.get("what") and not st.session_state.get("locked"):
         from ui.edits import update_schedule
         with st.container(border=True):
             c1, c2 = st.columns([4, 1], vertical_alignment="center")
