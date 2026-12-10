@@ -2248,3 +2248,46 @@ def test_old_link_opens_on_the_current_week(db, monkeypatch):
     again.run()
     assert not again.exception, again.exception
     assert again.session_state["view_day"] == date(2026, 12, 20)
+
+
+def test_locked_schedule_takes_hand_edits_as_they_are(db):
+    """Dec 9, 2026: with Lock schedule on, published dates take a hand add exactly as made: nothing
+    rebuilds, nothing else moves, the published version doesn't change, and the lock is saved."""
+    from streamlit.testing.v1 import AppTest
+
+    from scheduler.storage import MAIN_ID
+    pid = _save(db, "Locked", 49)
+    at = AppTest.from_file("../app.py", default_timeout=180)
+    at.query_params["project"] = pid
+    at.run()
+    _go(at, "Publish")
+    next(b for b in at.button if "Publish this schedule" in b.label).click().run()
+    published = [dict(v) for v in at.session_state["published"]]
+    at.toggle(key="w_locked").set_value(True).run()
+    assert at.session_state["locked"]
+    a = at.session_state["result"].assignments
+    pr = a[a["kind"] == "Practice"]
+    metrics = dict(at.session_state["result"].metrics)
+    day = date(2026, 11, 4)
+    busy = set(pr[(pr["date"] == day) & (pr["slot"] == "5:30")]["name"])
+    team = next(t for t in pr["name"] if t not in busy)
+    others = {(r.name, r.date, r.slot, int(r.court)) for r in pr.itertuples()}
+    _go(at, "Edit practices")
+    at.selectbox(key="ed_team").set_value(team).run()
+    at.radio(key="ed_mode").set_value("Add a practice").run()
+    at.date_input(key="ed_ad").set_value(day).run()
+    at.selectbox(key="ed_as").set_value("5:30").run()
+    next(b for b in at.button if b.label == "Add it").click().run()
+    assert not at.exception, at.exception
+    r = at.session_state["result"]
+    assert r.metrics == metrics                                    # not rebuilt
+    pr2 = r.assignments[r.assignments["kind"] == "Practice"]
+    now = {(x.name, x.date, x.slot, int(x.court)) for x in pr2.itertuples()}
+    assert others <= now and {(n, d, s) for n, d, s, _ in now - others} == {(team, day, "5:30")}
+    assert at.session_state["published"] == published               # nothing published
+    assert "staged" not in at.session_state                         # no Update schedule waiting
+    # Auto-schedule doesn't rebuild either
+    at.session_state["build_now"] = True
+    at.run()
+    assert at.session_state["result"].metrics == metrics
+    assert db.get(MAIN_ID)["payload"]["settings"]["locked"] is True

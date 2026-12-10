@@ -390,8 +390,6 @@ def _what(r, local_coaches: bool, last: set | frozenset = frozenset()) -> str:
         who = " · ".join(c.strip() for c in _txt(r.get("coach")).split(";") if c.strip())
         if who:
             bits.append(html.escape(who))
-    if r.get("extra") == True:  # noqa: E712
-        bits.append("extra")
     if _txt(r.get("paired")):
         bits.append("3 on 2")
     return name + (f" <small>({', '.join(bits)})</small>" if bits else "")

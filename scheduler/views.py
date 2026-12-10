@@ -222,14 +222,12 @@ def _chip(r, stripes, highlight=None, compact=False, local_coaches=False) -> str
     coaches = " · ".join(c.strip() for c in str(r.get("coach") or "").split(";") if c.strip())
     style = f"background:{bg};color:{fg};border-left-color:{stripe}"
     paired = _text(r.get("paired"))
-    extra = r.get("extra") == True  # noqa: E712
-    title = f"{r['slot_label']} · {coaches}" + (" · extra practice" if extra else "") \
+    # Dec 9, 2026: no Extra tag on extra practices
+    title = f"{r['slot_label']} · {coaches}" \
         + (f" · {paired}" if paired else "") + (f" · Not preferred: {off}" if off and not is_local else "")
     tags = ""
     if paired:
         tags += f'<span class="cs-tag" title="{html.escape(paired)}">Paired · 3 on 2</span> '
-    if extra:
-        tags += '<span class="cs-tag cs-xtra">Extra</span>'
     b2b = r.get("b2b") == True  # noqa: E712
     if b2b and not is_local:
         tags += ('<span class="cs-tag cs-b2b" title="This team also practices the day before or after">'
@@ -241,7 +239,7 @@ def _chip(r, stripes, highlight=None, compact=False, local_coaches=False) -> str
             court = f" · Ct {html.escape(cts)}" if cts else ""
         else:
             court = f" · Ct {court_short(r['court'])}"
-        small = (" · paired" if paired else "") + (" · extra" if extra else "") + \
+        small = (" · paired" if paired else "") + \
             (" · 2 days in a row" if b2b and not is_local else "")
         lc = f' · {html.escape(coaches)}' if is_local and local_coaches and coaches else ""
         return (f'<div class="{" ".join(cls)}" style="{style}" title="{html.escape(title)}">'
@@ -599,7 +597,7 @@ def legend_html(ages, stripes: dict, show_moved: bool = False) -> str:
     if show_moved:
         items.append('<div class="cs-chip cs-moved" style="background:#fff;color:#C0392B;border-left-color:#fff">'
                      'Moved / makeup</div>')
-    items.append('<span class="cs-tag">Paired · 3 on 2</span><span class="cs-tag cs-xtra">Extra</span>'
+    items.append('<span class="cs-tag">Paired · 3 on 2</span>'
                  '<span class="cs-tag cs-b2b">2 days in a row</span>')
     return CSS + '<div class="cs-legend">' + "".join(items) + "</div>"
 

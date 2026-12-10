@@ -151,9 +151,8 @@ def _cal_line(r) -> str:
     else:
         ct = court_short(r["court"])
         cls = ""
-    extra = " +" if r.get("extra") == True else ""  # noqa: E712
     return (f'<div class="pc-ln{cls}"><span class="pc-ct">{html.escape(ct)}</span>'
-            f'<span class="pc-nm" style="border-color:{color}">{html.escape(label_of(r))}{extra}</span></div>')
+            f'<span class="pc-nm" style="border-color:{color}">{html.escape(label_of(r))}</span></div>')
 
 
 def _by_date(assignments: pd.DataFrame, include_locals: bool, highlight) -> dict:
@@ -234,7 +233,7 @@ def calendar_print_html(assignments: pd.DataFrame, start: date, end: date, closu
                      f'<span style="--c:{BOYS}">Boys (Seaside)</span>'
                      + (f'<span style="--c:{LOCAL}"><i>Programs</i></span>' if include_locals else "")
                      + '<b style="color:#B21E1E">▢ Travel tournament</b>'
-                     '<span style="--c:transparent">Number before a team = court · + = extra practice</span>'
+                     '<span style="--c:transparent">Number before a team = court</span>'
                      '</div></section>')
         m = last + timedelta(days=1)
     return _page(title, f"<style>{CAL_CSS}</style>" + "".join(pages), landscape=True,
@@ -293,8 +292,6 @@ def _pretty_chip(r) -> str:
         names = [c.strip() for c in str(r.get("coach") or "").split(";") if c.strip()]
         sub = " · ".join(names)
     tags = []
-    if r.get("extra") == True:  # noqa: E712
-        tags.append("extra practice")
     if _text(r.get("paired")):
         tags.append("paired · 3 on 2")
     sub = " · ".join([x for x in [sub] + tags if x])

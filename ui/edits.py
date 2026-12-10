@@ -46,6 +46,12 @@ def apply_overrides(rows: list[dict], message: str, backup: pd.DataFrame | None 
     from ui import dates
     from ui.session import switch_period
     inp = S.inp
+    locked = bool(st.session_state.get("locked"))
+    if locked and not all(str(x.get("action", "")).strip().lower().startswith(LOCKED_OK) for x in rows):
+        # Dec 9, 2026: a makeup or new usual days needs the scheduler to pick the times
+        _fail_locked("That change needs the scheduler to pick the times, and the schedule is locked.")
+    if locked:
+        hours_backup = inp.hours.copy() if len(inp.hours) else inp.hours
     st.session_state.overrides_backup = inp.overrides.copy() if backup is None else backup
     base = without_pin(inp.overrides, *replace_pin) if replace_pin else inp.overrides
     inp.overrides = pd.concat([base, pd.DataFrame(rows)], ignore_index=True)
@@ -56,6 +62,12 @@ def apply_overrides(rows: list[dict], message: str, backup: pd.DataFrame | None 
         if d_ and str(x.get("action", "")).strip().lower().startswith(("rem", "can")) and len(inp.hours):
             inp.hours = _hours_without(inp.hours, x["team"], d_, str(x.get("time", "")).strip())
     st.session_state.locals_ver = st.session_state.get("locals_ver", 0) + 1
+    if locked:
+        if _stage(rows, replace_pin, message):
+            return  # (reruns)
+        inp.overrides = st.session_state.pop("overrides_backup")
+        inp.hours = hours_backup
+        _fail_locked("That can't go in as it is (no open court then, or those dates aren't the ones open).")
     if stage and _stage(rows, replace_pin, message):
         return  # (reruns)
     st.session_state.holding = {"detail": {"rows": rows, "replace_pin": [replace_pin[0], replace_pin[1].isoformat(),
@@ -80,6 +92,21 @@ def apply_overrides(rows: list[dict], message: str, backup: pd.DataFrame | None 
     st.session_state.rebuild_queue = keys
     st.session_state.resolve = True
     st.session_state.flash = message
+    st.rerun()
+
+
+# Dec 9, 2026: the hand edits that can go in as they are while the schedule is locked
+LOCKED_OK = ("add", "extra", "rem", "can")
+
+
+def _fail_locked(why: str):
+    """A change that can't be made while the schedule is locked: nothing changes (a request being approved
+    stays waiting)."""
+    st.session_state.pop("overrides_backup", None)
+    req = st.session_state.pop("approving", None)
+    st.session_state.pop("approving_note", None)
+    st.session_state.flash_warn = (why + " Pick an open court and time, or turn off **Lock schedule** to let the "
+                                   "scheduler fit it in." + (" The request is still waiting." if req else ""))
     st.rerun()
 
 
@@ -129,6 +156,16 @@ def _stage(rows: list[dict], replace_pin: tuple | None, message: str) -> bool:
                           court=court, on_pattern=False, pinned=True, extra=act.startswith("extra"), paired=""))
         a2 = pd.concat([st.session_state.result.assignments, pd.DataFrame([added[-1]])], ignore_index=True)
         st.session_state.result = replace(st.session_state.result, assignments=a2)
+    if st.session_state.get("locked"):
+        # Dec 9, 2026: locked: it's in, exactly as made. Nothing rebuilds and nothing is published.
+        st.session_state.pop("overrides_backup", None)
+        appr = st.session_state.pop("approving", None)
+        st.session_state.flash = ((decided(appr, "approved", st.session_state.pop("approving_note", ""))
+                                   if appr else message.rstrip(".") + ".")
+                                  + " The schedule is locked, so nothing else moved and nothing was published.")
+        st.session_state._force_save = True
+        st.rerun()
+        return True
     staged = st.session_state.setdefault("staged", {"rows": [], "pins": [], "what": []})
     # The inputs from before the first staged edit: if Update schedule can't build, they come back.
     staged.setdefault("backup", st.session_state.pop("overrides_backup", None))
