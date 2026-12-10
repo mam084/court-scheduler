@@ -172,9 +172,10 @@ def test_day_notes_and_boys_on_paper():
         loc = Tournament("Seaside", "local", date(2026, 11, 7), date(2026, 11, 7), [], [1, 2], [], side="Boys",
                          program="B14L")
         trav = Tournament("Vegas", "travel", date(2026, 11, 14), date(2026, 11, 14), ["14 Black"], [], [])
-        assert boys_label(loc).endswith("Boys Local Tourney") and boys_label(trav) == "Vegas (boys travel)"
+        assert boys_label(loc).endswith("Boys Local Tourney") and boys_label(trav) == "S14-B · Vegas (boys)"
         h = paper_weeks_html(None, S, E, {}, [loc, trav])
-        assert "PUSD spring break" in h and "Vegas (boys travel)" in h
+        # Dec 8, 2026: no "travel" in the label; one team going says which
+        assert "PUSD spring break" in h and "Vegas (boys)" in h
         head = "".join(x.split("</thead>")[0] for x in h.split('<table class="pp">')[1:])
         assert "Local Tourney" not in head
     finally:

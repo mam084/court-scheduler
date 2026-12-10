@@ -3,6 +3,7 @@
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: big solver checks, minutes each (skip with -m 'not slow')"]
 
 [tool.ruff]
 line-length = 120
