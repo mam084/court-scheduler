@@ -3070,8 +3070,9 @@ def test_programs_back_to_back_at_their_own_evening_hours():
     pr = r.assignments[(r.assignments["kind"] == "Practice") & (r.assignments["date"] == date(2026, 11, 6))]
     assert not (pr["court"].isin([3, 4]) & (pr["slot"] == "7:20")).any()      # those courts are taken
     h = paper_weeks_html(r.assignments, *NOV, data.closures, data.tournaments, "T", [], r.practice_counts)
-    # Dec 9, 2026: one line for the evening, Volley Up then LHS at 8:10
-    assert "Volley Up → HS Locals <small>8:10</small>" in h and "8:10-9:10" not in h
+    # Dec 14, 2026: Volley Up with its hours, then LHS with its hours on the line under it
+    i, j = h.find(">7:20-8:10</span>"), h.find(">8:10-9:10</span>")
+    assert 0 < i < j and "→" not in h
 
 
 def test_paper_print_one_team_travel_and_privates_band():

@@ -134,12 +134,21 @@ def last_sessions(locals_) -> set[tuple[str, date]]:
     return set(last.items())
 
 
+def numbered_by_session(lp) -> bool:
+    """Programs the sheet numbers session by session (Jump Start). Dec 14, 2026: Volley Up (JSVU) runs in
+    sessions too, but the sheet marks it like any other program: its first two practices and LAST."""
+    if not lp.sessions:
+        return False
+    return not ("volley up" in _name_key(lp.name) or _name_key(lp.short or "") == "jsvu")
+
+
 def session_marks(locals_, closures=None) -> dict:
     """(Locals row, date) -> what the sheet writes after a session program's name: ' #9' and a circled 1
     on a session's first meeting, then the meeting's number circled (Jump Start, Nov 2026)."""
     from .data import session_meetings
     out = {}
-    for key, (num, k, _m) in session_meetings(locals_, closures).items():
+    numbered = [lp for lp in locals_ or [] if numbered_by_session(lp)]
+    for key, (num, k, _m) in session_meetings(numbered, closures).items():
         out[key] = (f" #{html.escape(num)}" if k == 1 else "") + _circle(k)
     return out
 
@@ -205,7 +214,7 @@ def program_marks(locals_, closures=None) -> dict:
     closures = closures or {}
     out = dict(session_marks(locals_, closures))
     for name, lps in program_seasons(locals_):
-        if any(lp.sessions for lp in lps):
+        if any(numbered_by_session(lp) for lp in lps):
             continue  # numbered by session above
         days = _meetings(lps, closures)
         for k, d in enumerate(days, 1):
@@ -474,8 +483,9 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
             items.append((tn_min, f'<div class="tnb" style="min-height:{h}px"><div class="tnb-in"><small>{head}'
                                   f'</small>{names}</div><div class="tnb-wr"></div></div>'))
         slots = [x for x in slots if x not in gone]
-    # Dec 9, 2026: programs at their own hours one right after the other (Volley Up 7:20-8:20, then LHS
-    # 8:20-9:10 on the same court) read as one line for the evening: "7:20-9:10  JSVU → LHS 8:20"
+    # Programs at their own hours one right after the other (Volley Up 7:20-8:20, then LHS 8:20-9:10 on
+    # the same court). Dec 14, 2026: each on its own line, one under the other, with its own hours:
+    # "7:20-8:20 JSVU", then "8:20-9:10 LHS" (in the space of one usual slot).
     chain_of, skip = {}, set()
     cust = sorted((x for x in slots if is_custom_slot(x) and x in by_slot), key=lambda x: slot_span(x)[0])
     i = 0
@@ -485,17 +495,15 @@ def _box(d: date, c: int, book: pd.DataFrame, tourns: list, privs: list, local_c
             i += 1
             run.append(cust[i])
         if len(run) > 1:
-            parts = [" / ".join(by_slot[run[0]])] + [f"{' / '.join(by_slot[x])} <small>{clock(slot_span(x)[0], False)}"
-                                                     f"</small>" for x in run[1:]]
-            chain_of[run[0]] = (short_label(slot_span(run[0])[0], slot_span(run[-1])[1]), " → ".join(parts))
+            chain_of[run[0]] = "".join(_slot(short_label(*slot_span(x)), " / ".join(by_slot[x]), "wk" if weekend
+                                             else "", two=False) for x in run)
             skip.update(run[1:])
         i += 1
     for s in slots:
         if s in skip:
             continue
         if s in chain_of:
-            lab_, what_ = chain_of[s]
-            items.append((_start(s), _slot(lab_, what_, "wk" if weekend else "", two=not weekend)))
+            items.append((_start(s), chain_of[s]))
             continue
         what = " / ".join(by_slot.get(s, []))
         if not what and s in SLOT_TIMES:  # a practice running into this time from the one before
@@ -525,7 +533,8 @@ def no_program_days(locals_, short: str = "JS") -> set[date]:
     "No JS" on them. The program goes by its printout shorthand (or its name: "Jump Start")."""
     key = short.strip().lower()
     lps = [lp for lp in locals_ or [] if (lp.short or "").strip().lower() == key
-           or (not lp.short and lp.name.strip().lower() == "jump start" and key == "js")]
+           or (not lp.short and lp.name.strip().lower() == "jump start" and key == "js")
+           or (not lp.short and "volley up" in _name_key(lp.name) and key == "jsvu")]
     spans = [x for lp in lps for a, b in lp.ranges for x in (a, b)]
     if not spans:
         return set()
@@ -540,7 +549,8 @@ def no_program_days(locals_, short: str = "JS") -> set[date]:
 
 
 def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str,
-          only: dict | None = None, no_js: set | frozenset = frozenset()) -> str:
+          only: dict | None = None, no_js: set | frozenset = frozenset(),
+          no_vu: set | frozenset = frozenset()) -> str:
     """The day's name and date, with closures, holidays and day notes, "No JS" and travel tournaments
     under it. Local tournaments are only on their courts (Nov 30, 2026: not in the header)."""
     notes, only = [], only or {}
@@ -552,6 +562,8 @@ def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str
             notes.append(f"<i>{html.escape(hol)}</i>")
         if d in no_js and d not in closures:
             notes.append("No JS")
+        if d in no_vu and d not in closures:  # Dec 14, 2026: Volley Up's days off too
+            notes.append("No JSVU")
         # a team's own local tourney (one it plays in) isn't on the court sheets (Dec 8, 2026)
         notes += [html.escape(boys_label(tn)) for tn in tourns
                   if tn.covers(d) and tn.kind != "local" and not getattr(tn, "team_local", False)]
@@ -598,6 +610,7 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
     only = tournament_marks(tournaments, locals_)
     marks = program_marks(locals_, closures)
     no_js = no_program_days(locals_)
+    no_vu = no_program_days(locals_, "JSVU")
     block_days = set(block_days or ())
     from .views import FIT_SCRIPT, PRINT_BUTTON
     closures = closures or {}
@@ -638,7 +651,7 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
         for i, (courts, label) in enumerate(HALVES):
             rows = ['<table class="pp"><thead><tr><th class="ct"></th>'
                     # tournaments go on the first page only (the second has room for the courts)
-                    + "".join(_head(d, start, end, closures, tourns if i == 0 else [], wd, only, no_js)
+                    + "".join(_head(d, start, end, closures, tourns if i == 0 else [], wd, only, no_js, no_vu)
                               for d, wd in zip(days, WEEK_ORDER))
                     + "</tr></thead><tbody>"]
             for c in courts:

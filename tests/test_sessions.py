@@ -62,7 +62,21 @@ def test_calendar_titles_and_paper_marks():
     from scheduler.labels import set_program_shorts
     set_program_shorts(data.locals)
     page = paper_weeks_html(r.assignments, S, E, data.closures, data.tournaments, locals_=data.locals)
-    assert "JS #9" in page and "JSVU #9" in page
+    assert "JS #9" in page and "JSVU #9" not in page
+
+
+def test_volley_up_paper_marks_like_other_programs():
+    """Dec 14, 2026: on the paper sheet Volley Up's Monday and Friday rows are one program, marked like
+    other programs (its first two meetings circled 1 and 2, then LAST), with no session number."""
+    from scheduler.paper import _circle, no_program_days, program_marks
+    data = clean(_inp(), S, E)
+    vu = {lp.day: lp.row for lp in data.locals if lp.name == "Jump Start Volley Up"}
+    m = program_marks(data.locals, data.closures)
+    assert m[vu["Mon"], date(2026, 11, 2)] == _circle(1)      # first Monday: 1
+    assert m[vu["Fri"], date(2026, 11, 6)] == _circle(2)      # first Friday: 2
+    assert (vu["Mon"], date(2026, 11, 9)) not in m             # nothing after the first two
+    assert "#" not in "".join(v for (r, _d), v in m.items() if r in vu.values())
+    assert date(2026, 11, 27) in no_program_days(data.locals, "JSVU")  # Thanksgiving Friday: No JSVU
 
 
 def test_volley_up_fridays_take_their_court_at_7_20():
