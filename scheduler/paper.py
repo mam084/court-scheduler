@@ -167,13 +167,19 @@ def numbers_every_session(name: str) -> bool:
     return "open gym" in _name_key(name)
 
 
-def program_seasons(locals_) -> list[tuple[str, list]]:
-    """Each program's rows (by name), split into seasons the way the Programs tab does it: rows whose
-    dates overlap are one season, so a fall and a spring "Boys Locals" are counted apart. Rows without
-    dates are one group of their own."""
+def print_key(lp) -> str:
+    """Which program a row is on the paper sheet: its printout shorthand (or its name). Dec 14, 2026: an
+    LHS row that takes Volley Up's courts at 8:20 on Fridays is part of the usual Friday LHS."""
+    return _name_key(lp.short) if (lp.short or "").strip() else _name_key(lp.name)
+
+
+def program_seasons(locals_, by_print: bool = False) -> list[tuple[str, list]]:
+    """Each program's rows (by name, or with by_print by what the sheet calls it), split into seasons the
+    way the Programs tab does it: rows whose dates overlap are one season, so a fall and a spring "Boys
+    Locals" are counted apart. Rows without dates are one group of their own."""
     by_name: dict[str, list] = {}
     for lp in locals_ or []:
-        by_name.setdefault(lp.name, []).append(lp)
+        by_name.setdefault(print_key(lp) if by_print else lp.name, []).append(lp)
     out = []
     for name, lps in by_name.items():
         groups: list[list] = []  # [rows, first day, last day]
@@ -207,18 +213,26 @@ def program_marks(locals_, closures=None) -> dict:
     """(Locals row, date) -> the marks the sheet writes after a program's name (Nov 2026):
     - Jump Start and other programs in sessions: ' #9' on a session's first meeting, every meeting's
       number circled;
+    - Volley Up (Dec 14, 2026): ' #1' and a circled 1 on each session's first meeting, a circled 2 on its
+      second (Monday and Friday counted together), nothing after;
     - Open Gym: every session's number circled, in order;
     - every other program: its first two sessions circled 1 and 2;
     and a circled LAST on the last session of everything not in numbered sessions. A program's days and
     times are counted together, from its first day (not the first day printed)."""
     closures = closures or {}
     out = dict(session_marks(locals_, closures))
-    for name, lps in program_seasons(locals_):
+    for name, lps in program_seasons(locals_, by_print=True):
         if any(numbered_by_session(lp) for lp in lps):
             continue  # numbered by session above
         days = _meetings(lps, closures)
+        sess = next((lp.sessions for lp in lps if lp.sessions), None)
         for k, d in enumerate(days, 1):
-            mark = _circle(k) if (k <= 2 or numbers_every_session(name)) else ""
+            if sess:  # Volley Up: per session, its first two meetings across all its days
+                num, a, _b = next(((n, a, b) for n, a, b in sess if a <= d <= b), (None, None, None))
+                j = sum(1 for x in days if a is not None and a <= x <= d)
+                mark = (f" #{html.escape(num)}" if j == 1 else "") + _circle(j) if num and j <= 2 else ""
+            else:
+                mark = _circle(k) if (k <= 2 or numbers_every_session(name)) else ""
             if k == len(days):
                 mark += _circle("LAST")
             if mark:
@@ -412,6 +426,14 @@ def _slot(label: str, what: str = "", cls: str = "", two: bool = True) -> str:
         return (f'<div{c}><div class="ln"><span class="t">{label}</span></div>'
                 f'<div class="ln"><span class="w">{what}</span></div></div>')
     return f'<div{c}><div class="ln"><span class="t">{label}</span><span class="w">{what}</span></div></div>'
+
+
+def _slot_start(slot) -> int:
+    """Minutes from midnight a slot starts, for club times and programs' own hours alike."""
+    try:
+        return slot_span(slot)[0] if is_custom_slot(slot) else _start(slot)
+    except Exception:  # noqa: BLE001
+        return 24 * 60
 
 
 def _start(slot: str) -> int:
@@ -633,10 +655,17 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
     if len(a) and "pmark" in a:
         # Nov 18, 2026: a program's marks go only where it first appears that day (its first court in
         # print order: courts 1-4, then 5-7 and the practice court), not on every court it takes.
-        is_loc = a["kind"] == "Local"
-        first = a[is_loc].assign(_o=a.loc[is_loc, "court"].map(PRINT_ORDER)).groupby(["name", "date"])["_o"].min()
-        keep = [k != "Local" or PRINT_ORDER.get(c) == first.get((n, d))
-                for k, c, n, d in zip(a["kind"], a["court"], a["name"], a["date"])]
+        # Dec 14, 2026: a program counts by what the sheet calls it (an 8:20 LHS on Volley Up's courts is
+        # the usual Friday LHS), and its marks go on the court where it starts earliest that day (then print
+        # order), on all its times there, so the 8:20 one on another court gets none.
+        pkey = [_name_key(label_of(r)) for r in a.to_dict("records")]
+        first: dict = {}
+        for k, key, d, s_, c in zip(a["kind"], pkey, a["date"], a["slot"], a["court"]):
+            o = (_slot_start(s_), PRINT_ORDER.get(c, 99))
+            if k == "Local" and ((key, d) not in first or o < first[key, d]):
+                first[key, d] = o
+        keep = [k != "Local" or PRINT_ORDER.get(c, 99) == first.get((key, d), (0, None))[1]
+                for k, key, d, c in zip(a["kind"], pkey, a["date"], a["court"])]
         a["pmark"] = [m if ok else "" for m, ok in zip(a["pmark"], keep)]
     need_by_week = {}
     if practice_counts is not None and len(practice_counts):
