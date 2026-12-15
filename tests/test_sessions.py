@@ -62,20 +62,22 @@ def test_calendar_titles_and_paper_marks():
     from scheduler.labels import set_program_shorts
     set_program_shorts(data.locals)
     page = paper_weeks_html(r.assignments, S, E, data.closures, data.tournaments, locals_=data.locals)
-    assert "JS #9" in page and "JSVU #9" not in page
+    assert "JS #9" in page and "JSVU #9" in page
 
 
 def test_volley_up_paper_marks_like_other_programs():
     """Dec 14, 2026: on the paper sheet Volley Up's Monday and Friday rows are one program, marked like
-    other programs (its first two meetings circled 1 and 2, then LAST), with no session number."""
+    other programs: each session's first two meetings circled 1 and 2 (the first with its session number),
+    nothing on the rest."""
     from scheduler.paper import _circle, no_program_days, program_marks
     data = clean(_inp(), S, E)
     vu = {lp.day: lp.row for lp in data.locals if lp.name == "Jump Start Volley Up"}
     m = program_marks(data.locals, data.closures)
-    assert m[vu["Mon"], date(2026, 11, 2)] == _circle(1)      # first Monday: 1
-    assert m[vu["Fri"], date(2026, 11, 6)] == _circle(2)      # first Friday: 2
-    assert (vu["Mon"], date(2026, 11, 9)) not in m             # nothing after the first two
-    assert "#" not in "".join(v for (r, _d), v in m.items() if r in vu.values())
+    assert m[vu["Mon"], date(2026, 11, 2)] == " #9" + _circle(1)  # first Monday: session number and 1
+    assert m[vu["Fri"], date(2026, 11, 6)] == _circle(2)           # first Friday: 2
+    assert (vu["Mon"], date(2026, 11, 9)) not in m                  # nothing after the first two
+    assert m[vu["Mon"], date(2026, 11, 30)] == " #10" + _circle(1)  # the next session starts over
+    assert m[vu["Fri"], date(2026, 12, 4)] == _circle(2)
     assert date(2026, 11, 27) in no_program_days(data.locals, "JSVU")  # Thanksgiving Friday: No JSVU
 
 
@@ -194,3 +196,25 @@ def test_day_notes_and_boys_on_paper():
         assert "Local Tourney" not in head
     finally:
         set_day_notes({})
+
+
+def test_late_lhs_on_volley_up_courts_is_the_usual_lhs():
+    """Dec 14, 2026: an LHS that takes Volley Up's courts at 8:20 is part of the usual Friday LHS: no
+    circled number of its own."""
+    from scheduler.labels import set_program_shorts
+    from scheduler.paper import paper_weeks_html
+    inp = _inp()
+    vu = inp.locals["program"] == "Jump Start Volley Up"
+    inp.locals.loc[vu, "time"] = inp.locals.loc[vu, "time"].replace("7:20-8:30", "7:20-8:20")
+    inp.locals = pd.concat([inp.locals, pd.DataFrame([
+        {"program": "HS Locals", "short": "LHS", "side": "Both", "days": "Fri", "time": "7:20", "courts": "5, 6",
+         "dates": "11/02/2026-11/30/2026"},
+        {"program": "HS Locals", "short": "LHS", "side": "Both", "days": "Fri", "time": "8:20-9:10",
+         "courts": "3", "dates": "11/02/2026-11/30/2026"}])], ignore_index=True)
+    r = solve(inp, S, E, time_limit_s=10)
+    data = clean(inp, S, E)
+    set_program_shorts(data.locals)
+    page = paper_weeks_html(r.assignments, S, E, data.closures, data.tournaments, locals_=data.locals)
+    assert ">LHS</span>" in page                       # the 8:20 one, plain
+    assert 'LHS<span class="last">1</span>' in page    # the usual one on its own courts
+    assert page.count('LHS<span class="last">1</span>') == 1
