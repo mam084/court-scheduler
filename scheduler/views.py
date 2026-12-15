@@ -109,7 +109,6 @@ CSS = """
 .cs-open .cs-write { display: none; }
 .cs-tag { display: inline-block; font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 0 4px;
           margin-top: 2px; background: #FDE68A; color: #6B4A00; }
-.cs-tag.cs-xtra { background: #E0E7FF; color: #3730A3; }
 .cs-tag.cs-b2b { background: #FECACA; color: #8A1C1C; }
 .cs-tblock { border-radius: 6px; padding: 6px 8px 6px 9px; margin: 0 0 4px 0; min-height: 56px;
              border: 1px solid rgba(0,0,0,.08); border-left-width: 5px; display: flex; flex-direction: column;

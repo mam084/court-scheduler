@@ -365,11 +365,9 @@ def render():
             if CAN:
                 st.markdown("**Practices**")
             if len(tp):
-                _flag = lambda col: (tp[col] if col in tp else pd.Series(False, index=tp.index)).map(  # noqa: E731
-                    lambda v: "Yes" if v == True else "")  # noqa: E712
                 st.dataframe(pd.DataFrame({
                     "Date": tp["date"].map(lambda d: f"{d:%a %b %-d}"), "Time": tp["slot_label"],
-                    "Court": tp["court"], "Extra": _flag("extra"),
+                    "Court": tp["court"],
                     "Paired": (tp["paired"] if "paired" in tp else pd.Series("", index=tp.index)).fillna(""),
                 }), hide_index=True, width="stretch", height=min(420, 38 + 35 * len(tp)))
             else:

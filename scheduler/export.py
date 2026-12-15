@@ -43,7 +43,6 @@ def _cell_text(rows: pd.DataFrame) -> str:
         mark = " *" if r["kind"] == "Practice" and weekday and not r.get("on_pattern", True) else ""
         who = f" ({str(r['coach']).replace('; ', ', ')})" if r["coach"] else ""
         tag = " [paired]" if _txt(r.get("paired")) else ""
-        tag += " [extra]" if r.get("extra") == True else ""  # noqa: E712
         lines.append(f"{r['slot']} {r['name']}{who}{mark}{tag}")
     return "\n".join(lines)
 
@@ -121,8 +120,7 @@ def to_excel(result: ScheduleResult, closures: dict, privates: list | None = Non
     flat = a.copy()
     flat["date"] = pd.to_datetime(flat["date"]).dt.strftime("%Y-%m-%d")
     flat["court"] = flat["court"].map(court_name)
-    flat["note"] = [("Extra practice. " if e == True else "") + _txt(p)  # noqa: E712
-                    for e, p in zip(flat.get("extra", [None] * len(flat)), flat.get("paired", [None] * len(flat)))]
+    flat["note"] = [_txt(p) for p in flat.get("paired", [None] * len(flat))]
     flat = flat[["date", "day", "slot_label", "court", "kind", "name", "club", "coach", "on_pattern", "note"]]
     flat.columns = ["Date", "Day", "Time", "Court", "Type", "Team / Program", "Club", "Coach(es)", "On usual schedule",
                     "Note"]
@@ -491,8 +489,7 @@ def team_dates_excel(result: ScheduleResult, closures: dict, order: list[str] | 
             lines = []
             for p in sorted(by_team_day.get((t, d), []), key=lambda p: SLOT_KEYS.index(p.slot)):
                 n_prac += 1
-                tag = " +" if p.extra == True else ""  # noqa: E712
-                lines.append(f"{_slot_text(p.slot)}{tag}\nCt {court_short(p.court)}")
+                lines.append(f"{_slot_text(p.slot)}\nCt {court_short(p.court)}")
             tn_here = [tn for tn in travel if t in tn.teams and tn.covers(d)]
             for tn in tn_here:
                 lines.append(tn.name)
@@ -541,7 +538,7 @@ def team_dates_excel(result: ScheduleResult, closures: dict, order: list[str] | 
     for t in teams:
         for d in dates:
             for p in sorted(by_team_day.get((t, d), []), key=lambda p: SLOT_KEYS.index(p.slot)):
-                ls.append([t, d, f"{d:%a}", "Extra practice" if p.extra == True else "Practice",  # noqa: E712
+                ls.append([t, d, f"{d:%a}", "Practice",
                            p.slot_label, court_name(p.court)])
                 ls.cell(ls.max_row, 2).number_format = "m/d/yyyy"
             for tn in travel:
