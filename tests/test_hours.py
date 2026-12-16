@@ -73,3 +73,20 @@ def test_solver_keeps_the_held_court_free_and_the_practice_on_it():
                                  hours=data.hours)
     ev = next(e for e in evs if e.start.date() == d and e.target == f"Team: {team}")
     assert (ev.start.hour, ev.start.minute, ev.end.hour, ev.end.minute) == (17, 30, 20, 0)
+
+
+def test_court_conflicts_only_courts():
+    """Dec 15, 2026: two privates on one court at once clash on the court; same coach on another court
+    is only a coach clash."""
+    from datetime import date
+    from scheduler import privates as pv
+    df = pd.DataFrame([{"coach": "A", "date": "12/15/2026", "time": "4:00 PM", "court": "P"},
+                       {"coach": "B", "date": "12/15/2026", "time": "4:30 PM", "court": "P"},
+                       {"coach": "A", "date": "12/15/2026", "time": "4:15 PM", "court": "3"},
+                       {"coach": "C", "date": "12/15/2026", "time": "5:00 PM", "court": "P"}])
+    privs, _ = pv.rows(df, 2026)
+    cc = pv.court_conflicts(privs, None)
+    rows_ = {p["row"]: p for p in privs}
+    assert set(cc) == {0, 1, 3} and 2 not in cc
+    assert any("another private" in m for m in cc[0])
+    assert 2 in pv.conflicts(privs, None) and rows_[2]["date"] == date(2026, 12, 15)

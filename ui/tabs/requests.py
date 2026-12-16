@@ -192,9 +192,13 @@ def _review_private(req: dict) -> tuple[bool, dict]:
         row["court"] = court_short(p["court"])
         req = dict(req, detail=dict(req["detail"], private=row))
     clash = pv.conflicts(others + [dict(p, row=-1)], a_day, S.closures).get(-1, [])
+    taken = pv.court_conflicts(others + [dict(p, row=-1)], a_day).get(-1, [])
+    clash = [c for c in clash if c not in taken]
+    if taken:  # Dec 15, 2026: never approved onto a taken court
+        st.error("No court is open then (" + "; ".join(taken) + "). Decline it, or ask the coach for another time.")
     if clash:
         st.warning("Heads up: " + "; ".join(clash) + ".")
-    else:
+    elif not taken:
         st.caption(f"✓ {court_name(p['court'])} and {p['coach']} are free then.")
     with st.expander("Where it would go", expanded=True):
         ws = week_start(d)
@@ -209,7 +213,7 @@ def _review_private(req: dict) -> tuple[bool, dict]:
                                         r.weekend_dates, privates=week_pv), unsafe_allow_html=True)
             st.caption(f"The dashed private is the request. {p['coach']}'s practices and privates stand out; "
                        "everything else is faded.")
-    return True, req
+    return not taken, req
 
 
 def _pending_card(r: dict, me_email: str):

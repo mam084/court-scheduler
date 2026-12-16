@@ -85,9 +85,12 @@ def render():
                      "type": p_kind, "team": p_team, "player": p_player,
                      "note": p_note, "what": ""}
             clash = pv.conflicts(privs + [trial], a_day, closures).get(-1, []) if p_coach else []
+            taken = pv.court_conflicts(privs + [trial], a_day).get(-1, [])
+            clash = [c for c in clash if c not in taken]
+            _taken_note(taken, free)
             if clash:
                 st.warning("Heads up: " + "; ".join(clash) + ".")
-            if not CAN and st.button("Send request", type="primary", key="pv_request"):
+            if not CAN and st.button("Send request", type="primary", key="pv_request", disabled=bool(taken)):
                 st.session_state.pv_clear = True
                 row = {"coach": p_coach, "date": f"{p_date:%m/%d/%Y}", "time": p_time, "court": court_short(p_court),
                        "type": trial["type"], "team": p_team, "player": p_player.strip(), "note": p_note.strip()}
@@ -96,7 +99,7 @@ def render():
                                f"{court_name(p_court)}"
                                + (f" ({p_team})" if p_team else ""), {"private": row},
                                ("; ".join(clash) + ". " if clash else "") + p_note.strip())
-            if CAN and st.button("Book private", type="primary", disabled=not p_coach):
+            if CAN and st.button("Book private", type="primary", disabled=not p_coach or bool(taken)):
                 row = {"coach": p_coach, "date": f"{p_date:%m/%d/%Y}", "time": p_time, "court": court_short(p_court),
                        "type": trial["type"], "team": p_team, "player": p_player.strip(), "note": p_note.strip()}
                 inp.privates = pd.concat([inp.privates, pd.DataFrame([row])], ignore_index=True)
@@ -203,9 +206,20 @@ def _fields(key: str, p0: dict, others: list[dict], coach_opts: list[str], pick_
                  end=p_start + 60, time=pv.clock(p_start), end_label=pv.clock(p_start + 60), court=p_court,
                  type=p_kind, team=p_team)
     clash = pv.conflicts(others + [trial], a_day, S.closures).get(-1, [])
+    taken = pv.court_conflicts(others + [trial], a_day).get(-1, [])
+    clash = [c for c in clash if c not in taken]
+    _taken_note(taken, free)
     if clash:
         st.warning("Heads up: " + "; ".join(clash) + ".")
-    return row, clash
+    return row, clash, bool(taken)
+
+
+def _taken_note(taken: list[str], free: list) -> None:
+    """Dec 15, 2026: a court that's taken then can't get the private; say what's there and what's open."""
+    if taken:
+        open_ = ", ".join(court_name(c) for c in free)
+        st.error("That court is taken then: " + "; ".join(taken) + ". "
+                 + (f"Open then: {open_}." if open_ else "No court is open then: pick another time."))
 
 
 def _change(privs: list[dict], coach_opts: list[str]):
@@ -236,12 +250,12 @@ def _change(privs: list[dict], coach_opts: list[str]):
     others = [p for p in privs if p["row"] != sel]
     was = pv.sheet_row(p0)
     with st.container(border=True):
-        row, clash = _fields(f"pe_{sel}", p0, others, coach_opts, pick_coach=CAN)
+        row, clash, taken = _fields(f"pe_{sel}", p0, others, coach_opts, pick_coach=CAN)
         same = row == was
         flag = (" (flagged: " + "; ".join(clash) + ")") if clash else ""
         if CAN:
             c1, c2, _ = st.columns([1, 1, 2])
-            if c1.button("Save changes", type="primary", disabled=same, key="pv_edit_save", width="stretch"):
+            if c1.button("Save changes", type="primary", disabled=same or taken, key="pv_edit_save", width="stretch"):
                 S.inp.privates = pv.replace(S.inp.privates, sel, row)
                 new = pv.rows(pd.DataFrame([row]), S.start.year)[0][0]
                 st.session_state["_pv_edit_reset"] = True
@@ -258,7 +272,7 @@ def _change(privs: list[dict], coach_opts: list[str]):
             why = st.text_input("Note to the scheduling admins (optional)", key=f"pv_edit_why_{sel}",
                                 placeholder="e.g. the player can't make 4:00 anymore")
             c1, c2, _ = st.columns([1, 1, 2])
-            if c1.button("Ask to change", type="primary", disabled=same, key="pv_edit_ask", width="stretch"):
+            if c1.button("Ask to change", type="primary", disabled=same or taken, key="pv_edit_ask", width="stretch"):
                 new = pv.rows(pd.DataFrame([row]), S.start.year)[0][0]
                 st.session_state["_pv_edit_reset"] = True
                 submit_request("private_change", row["team"],

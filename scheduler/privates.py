@@ -115,13 +115,25 @@ def conflicts(privs: list[dict], assignments: pd.DataFrame | None,
     """{private's row: [problems]}: the court is taken (practice, program,
     another private), the coach is busy (a practice or program they coach,
     another private), or the club is closed."""
-    out: dict[int, list[str]] = {}
+    return {k: [m for _kind, m in v] for k, v in _conflicts(privs, assignments, closures).items()}
+
+
+def court_conflicts(privs: list[dict], assignments: pd.DataFrame | None) -> dict[int, list[str]]:
+    """{private's row: [what has its court then]}: only the court being taken (a practice, a program or
+    another private). Dec 15, 2026: a private can't be booked on a court that's taken; a busy coach or a
+    closed day is still just a heads-up."""
+    out = {k: [m for kind, m in v if kind == "court"] for k, v in _conflicts(privs, assignments, None).items()}
+    return {k: v for k, v in out.items() if v}
+
+
+def _conflicts(privs, assignments, closures) -> dict[int, list[tuple[str, str]]]:
+    out: dict[int, list[tuple[str, str]]] = {}
     closures = closures or {}
     a = assignments if assignments is not None and len(assignments) else None
     for i, p in enumerate(privs):
         probs = []
         if p["date"] in closures:
-            probs.append(f"the club is closed ({closures[p['date']] or 'closure'})")
+            probs.append(("closed", f"the club is closed ({closures[p['date']] or 'closure'})"))
         if a is not None:
             day = a[a["date"] == p["date"]]
             for r in day.itertuples():
@@ -132,17 +144,17 @@ def conflicts(privs: list[dict], assignments: pd.DataFrame | None,
                 if not (s0 < p["end"] and p["start"] < s1):
                     continue
                 if pd.notna(r.court) and int(r.court) == p["court"]:
-                    probs.append(f"{court_name(p['court'])} has {r.name} ({r.slot_label})")
+                    probs.append(("court", f"{court_name(p['court'])} has {r.name} ({r.slot_label})"))
                 staff = [c.strip() for c in str(r.coach or "").split(";")]
                 if p["coach"] in staff:
-                    probs.append(f"{p['coach']} coaches {r.name} then ({r.slot_label})")
+                    probs.append(("coach", f"{p['coach']} coaches {r.name} then ({r.slot_label})"))
         for j, q in enumerate(privs):
             if j == i or q["date"] != p["date"] or not (q["start"] < p["end"] and p["start"] < q["end"]):
                 continue
             if q["court"] == p["court"]:
-                probs.append(f"another private on {court_name(p['court'])} ({q['coach']}, {q['time']})")
+                probs.append(("court", f"another private on {court_name(p['court'])} ({q['coach']}, {q['time']})"))
             if q["coach"] == p["coach"]:
-                probs.append(f"{p['coach']} has another private then ({q['time']})")
+                probs.append(("coach", f"{p['coach']} has another private then ({q['time']})"))
         if probs:
             out[p["row"]] = list(dict.fromkeys(probs))
     return out
