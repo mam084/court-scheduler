@@ -2291,3 +2291,40 @@ def test_locked_schedule_takes_hand_edits_as_they_are(db):
     at.run()
     assert at.session_state["result"].metrics == metrics
     assert db.get(MAIN_ID)["payload"]["settings"]["locked"] is True
+
+
+def test_rooms_reserve_clash_and_cancel(db, monkeypatch):
+    """Dec 2026: admins reserve a conference room for any stretch of time; an overlap in the same room is
+    refused, the other room is fine, and a reservation can be cancelled. Coaches don't see Rooms yet."""
+    from datetime import time
+    monkeypatch.setenv("COURT_TODAY", "2026-11-09")
+    at, _ = _open(db, "Rooms", 12)
+    _go(at, "Rooms")
+    assert not at.exception, at.exception
+    at.date_input(key="rm_date").set_value(date(2026, 11, 20)).run()
+    at.time_input(key="rm_start").set_value(time(18, 10)).run()
+    at.time_input(key="rm_end").set_value(time(20, 35)).run()
+    at.button(key="rm_go").click().run()
+    assert not at.exception, at.exception
+    r = at.session_state["inp"].rooms.iloc[-1]
+    assert (r["room"], r["date"], r["start"], r["end"]) == ("Small", "11/20/2026", "6:10 PM", "8:35 PM")
+    # the same room at an overlapping time can't be booked; the big room can
+    at.time_input(key="rm_start").set_value(time(19, 0)).run()
+    at.time_input(key="rm_end").set_value(time(21, 0)).run()
+    assert at.button(key="rm_go").disabled
+    assert any("Already reserved" in e.value for e in at.error)
+    at.radio(key="rm_room").set_value("Big").run()
+    assert not at.button(key="rm_go").disabled
+    at.button(key="rm_go").click().run()
+    assert len(at.session_state["inp"].rooms) == 2
+    # cancel the first one
+    ms = at.multiselect(key="rm_drop")
+    ms.set_value([ms.options[0]]).run()
+    at.button(key="rm_rm").click().run()
+    assert list(at.session_state["inp"].rooms["room"]) == ["Big"]
+
+
+def test_rooms_admins_only():
+    from ui.nav import views
+    assert "Rooms" in views(True, False, False)
+    assert "Rooms" not in views(False, True, False)
