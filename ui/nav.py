@@ -15,21 +15,22 @@ ALL_VIEWS = [
     # see the schedule
     "My schedule", "Court view", "Calendar", "Coaches",
     # change it
-    "Edit practices", "Privates", "Requests",
+    "Edit practices", "Privates", "Rooms", "Requests",
     # set up the club
     "Programs", "Tournaments", "Open days", "Pecking order", "Inputs",
     # build, publish and check
     "Build", "Publish", "Review",
     "Access",
 ]
-(TAB_MINE, TAB_COURT, TAB_CAL, TAB_COACH, TAB_EDIT, TAB_PRIV, TAB_REQ, TAB_PROG, TAB_TOURN, TAB_OPEN, TAB_PECK,
- TAB_INPUTS, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_ACCESS) = ALL_VIEWS
-ADMIN_ONLY = {TAB_PROG, TAB_TOURN, TAB_OPEN, TAB_PECK, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_INPUTS}
+(TAB_MINE, TAB_COURT, TAB_CAL, TAB_COACH, TAB_EDIT, TAB_PRIV, TAB_ROOMS, TAB_REQ, TAB_PROG, TAB_TOURN, TAB_OPEN,
+ TAB_PECK, TAB_INPUTS, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_ACCESS) = ALL_VIEWS
+# Rooms (conference room reservations, Dec 2026) is admins-only while it's being tried out.
+ADMIN_ONLY = {TAB_ROOMS, TAB_PROG, TAB_TOURN, TAB_OPEN, TAB_PECK, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_INPUTS}
 
 # The admins' sidebar menu, in groups.
 GROUPS = [
     ("Schedule", [TAB_MINE, TAB_COURT, TAB_CAL, TAB_COACH]),
-    ("Changes", [TAB_EDIT, TAB_PRIV, TAB_REQ]),
+    ("Changes", [TAB_EDIT, TAB_PRIV, TAB_ROOMS, TAB_REQ]),
     ("Club setup", [TAB_PROG, TAB_TOURN, TAB_OPEN, TAB_PECK, TAB_INPUTS]),
     ("Build & publish", [TAB_BUILD, TAB_PUB, TAB_REVIEW]),
     ("Admin", [TAB_ACCESS]),
@@ -39,7 +40,8 @@ GROUPS = [
 ICONS = {
     TAB_MINE: ":material/home:",
     TAB_COURT: ":material/grid_view:", TAB_CAL: ":material/calendar_month:", TAB_COACH: ":material/person:",
-    TAB_EDIT: ":material/edit_calendar:", TAB_PRIV: ":material/sports_volleyball:", TAB_REQ: ":material/inbox:",
+    TAB_EDIT: ":material/edit_calendar:", TAB_PRIV: ":material/sports_volleyball:",
+    TAB_ROOMS: ":material/meeting_room:", TAB_REQ: ":material/inbox:",
     TAB_PROG: ":material/groups:", TAB_TOURN: ":material/emoji_events:", TAB_OPEN: ":material/event_available:",
     TAB_PECK: ":material/format_list_numbered:", TAB_INPUTS: ":material/table:",
     TAB_BUILD: ":material/auto_mode:",

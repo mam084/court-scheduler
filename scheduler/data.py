@@ -40,6 +40,8 @@ Overrides     team, action, date, days, time, court, note: manual edits the
                         ahead of everything but the hard rules (Dec 2026)
 Privates      coach, date, time (start; 1-hour sessions), court, type (Team /
               Coach reps; blank = a player private), team (team privates), player, note
+Rooms         room (Small / Big conference room), date, start, end (any times), who, note:
+              room reservations, not part of the schedule (Dec 2026)
 Tournaments   name, type (Local / Travel), start_date, end_date, club, ages,
               teams, program, courts, coaches, note
                 Local  = hosted here: blocks its courts (default all) until
@@ -123,12 +125,15 @@ COLUMNS = {
     # Tough weeks (Dec 2026): a week right after a big tournament, say. The teams it covers (club + ages,
     # or listed teams) get one less practice that week, made up next to it; and/or pairing is allowed.
     "ToughWeeks": ["week", "club", "ages", "teams", "lighter", "pairing", "note"],
+    # Conference room reservations (Dec 2026, see rooms.py): Small or Big room, a date, any start and end.
+    # They don't touch the schedule or any calendar.
+    "Rooms": ["room", "date", "start", "end", "who", "note"],
 }
 ATTRS = {"Teams": "teams", "Availability": "availability", "Wishlist": "wishlist",
          "Locals": "locals", "Weekends": "weekends", "Closures": "closures", "Tournaments": "tournaments",
          "Coaches": "coaches", "Overrides": "overrides", "Privates": "privates",
          "Calendars": "calendars", "Resolved": "resolved", "Hours": "hours",
-         "DayNotes": "day_notes", "ToughWeeks": "tough_weeks"}
+         "DayNotes": "day_notes", "ToughWeeks": "tough_weeks", "Rooms": "rooms"}
 
 
 def empty(sheet: str) -> pd.DataFrame:
@@ -171,6 +176,7 @@ class ScheduleInput:
     hours: pd.DataFrame = field(default_factory=lambda: empty("Hours"))
     day_notes: pd.DataFrame = field(default_factory=lambda: empty("DayNotes"))
     tough_weeks: pd.DataFrame = field(default_factory=lambda: empty("ToughWeeks"))
+    rooms: pd.DataFrame = field(default_factory=lambda: empty("Rooms"))
     # Weekends not on the Open days list are open (the club's rule). False: only listed ones are
     # (kept for tests written around a closed-unless-listed weekend).
     weekends_open: bool = True
@@ -249,9 +255,11 @@ class ScheduleInput:
 # Tables that belong to the club rather than to one spreadsheet: importing a
 # spreadsheet keeps them, and a new schedule starts with them.
 KEPT_TABLES = {"Locals": "locals", "Tournaments": "tournaments", "Privates": "privates", "Calendars": "calendars",
-               "Resolved": "resolved", "Hours": "hours", "DayNotes": "day_notes", "ToughWeeks": "tough_weeks"}
-_KEPT_LABEL = {"ToughWeeks": "tough weeks", "DayNotes": "day notes", "Locals": "programs", "Tournaments": "tournaments", "Privates": "privates",
-               "Calendars": "calendar links", "Resolved": "resolved flags", "Hours": "practice hours"}
+               "Resolved": "resolved", "Hours": "hours", "DayNotes": "day_notes", "ToughWeeks": "tough_weeks",
+               "Rooms": "rooms"}
+_KEPT_LABEL = {"ToughWeeks": "tough weeks", "DayNotes": "day notes", "Locals": "programs", "Tournaments": "tournaments",
+               "Privates": "privates", "Calendars": "calendar links", "Resolved": "resolved flags",
+               "Hours": "practice hours", "Rooms": "room reservations"}
 
 
 def keep_programs(new: ScheduleInput, old: ScheduleInput | None, use_file: bool = False) -> list[str]:

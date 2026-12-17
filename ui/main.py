@@ -21,6 +21,7 @@ from ui.nav import (
     TAB_PUB,
     TAB_REQ,
     TAB_REVIEW,
+    TAB_ROOMS,
     TAB_TOURN,
 )
 from ui.state import S
@@ -40,14 +41,15 @@ from ui.tabs import (
     publish,
     requests,
     review,
+    rooms,
     tournaments,
 )
 
 SECTIONS = {
     TAB_MINE: my_schedule, TAB_COURT: court_view, TAB_CAL: calendar_view, TAB_EDIT: edit, TAB_REQ: requests,
     TAB_PROG: programs, TAB_TOURN: tournaments, TAB_OPEN: open_days, TAB_PRIV: privates, TAB_COACH: coaches,
-    TAB_PECK: pecking, TAB_BUILD: build_page, TAB_PUB: publish, TAB_REVIEW: review, TAB_INPUTS: inputs,
-    TAB_ACCESS: access,
+    TAB_ROOMS: rooms, TAB_PECK: pecking, TAB_BUILD: build_page, TAB_PUB: publish, TAB_REVIEW: review,
+    TAB_INPUTS: inputs, TAB_ACCESS: access,
 }
 
 

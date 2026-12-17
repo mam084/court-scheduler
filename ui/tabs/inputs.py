@@ -50,6 +50,8 @@ def render():
                      "preference).",
         "Calendars": "Google Calendar links (easier: the Publish tab). kind = Team, Club or Program; name = the "
                      "team / club / program; calendar_id = the calendar's ID from its Google Calendar settings.",
+        "Rooms": "Conference room reservations (easier: the Rooms tab). room = Small or Big; start and end like "
+                 "6:15 PM. Not part of the schedule.",
         "Privates": "1-hour private lessons (easier: the Privates tab). time = start, like 4:00 PM. court = P "
                     "(practice court) or 1-7. type = Player (the default), Team or Coach reps; "
                     "team = which team, for team privates.",
