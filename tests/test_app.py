@@ -376,6 +376,26 @@ def test_book_a_private_and_it_saves(db):
     assert any("privates" in d.label.lower() for d in at.get("download_button"))
 
 
+def test_private_cant_be_double_booked(db):
+    """Dec 15, 2026: a second private on the same court at the same time can't be booked (it was only
+    a heads-up before); another court works."""
+    at, _ = _open(db, "Privates double", 10)
+    _go(at, "Privates")
+    coaches = at.selectbox(key="pv_coach").options
+    at.selectbox(key="pv_coach").set_value(coaches[0]).run()
+    next(b for b in at.button if b.label == "Book private").click().run()
+    assert len(at.session_state["inp"].privates) == 1
+    at.selectbox(key="pv_coach").set_value(coaches[1]).run()
+    btn = next(b for b in at.button if b.label == "Book private")
+    assert btn.disabled and any("taken then" in e.value for e in at.error)
+    for c in range(1, 8):  # a court that's open then takes it
+        at.selectbox(key="pv_court").set_value(c).run()
+        if not next(b for b in at.button if b.label == "Book private").disabled:
+            next(b for b in at.button if b.label == "Book private").click().run()
+            assert len(at.session_state["inp"].privates) == 2
+            break
+
+
 def _free_time(at, team, day):
     """A weekday time the team doesn't practice at on `day`."""
     a = at.session_state["result"].assignments
@@ -921,11 +941,13 @@ def test_admin_changes_a_private(db, monkeypatch):
     at.selectbox(key="pv_edit_pick").set_value(0).run()
     assert not at.exception, at.exception
     at.selectbox(key="pe_0_hour").set_value(6).run()
-    at.selectbox(key="pe_0_court").set_value(3).run()
+    at.selectbox(key="pe_0_court").set_value(3).run()  # a team practices on Court 3 then: can't save there
+    assert at.button(key="pv_edit_save").disabled
+    at.selectbox(key="pe_0_court").set_value(8).run()  # the practice court is open
     at.button(key="pv_edit_save").click().run()
     assert not at.exception, at.exception
     pr = at.session_state["inp"].privates
-    assert len(pr) == 1 and pr.iloc[0]["time"] == "6:00 PM" and str(pr.iloc[0]["court"]) == "3"
+    assert len(pr) == 1 and pr.iloc[0]["time"] == "6:00 PM" and str(pr.iloc[0]["court"]) == "P"
     assert pr.iloc[0]["player"] == "Ana" and pr.iloc[0]["coach"] == head
     assert at.session_state.get("pv_edit_pick") is None
     # and removing it from the same place
