@@ -3362,8 +3362,9 @@ def test_one_end_by_hand_keeps_the_other_off_the_far_end():
 
 
 def test_week_before_is_the_calendar_week_before_scheduling_starts():
-    """Dec 9, 2026: scheduling starts Sun Jan 3, so the week before is Dec 27-Jan 2 (Sun-Sat), even on the
-    January sheet that starts Jan 1."""
+    """Dec 9, 2026: scheduling starts Sun Jan 3, so the week before is the Sun-Sat week Dec 27-Jan 2, even on
+    the January sheet that starts Jan 1. Dec 18, 2026 (draft): Jan 1-2 are already on the sheet, so the
+    week before column lists only Dec 27-31."""
     from types import SimpleNamespace
     from scheduler.prints import team_dates_print_html
     row = {"slot": "5:30", "kind": "Practice", "name": "16-A", "coach": "X", "head": "X", "club": "SDVBC"}
@@ -3372,5 +3373,7 @@ def test_week_before_is_the_calendar_week_before_scheduling_starts():
     h = team_dates_print_html(SimpleNamespace(start=date(2027, 1, 1), end=date(2027, 1, 31), assignments=a,
                                               tournaments=[], pattern=pd.DataFrame()),
                               before=before, scheduled_from=date(2027, 1, 3))
-    assert "12/27–1/2" in h
-    assert 'pt-wb">28, 2<' in h and 'pt-wb">22' not in h
+    assert "12/27–12/31" in h
+    assert 'pt-wb">28<' in h and 'pt-wb">22' not in h
+    # Dec 18, 2026 (draft): Jan 2 shows once, greyed left of the start line, not in the week before too
+    assert '<th class="pt-prev">2</th>' in h
