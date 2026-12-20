@@ -10,7 +10,7 @@ from scheduler import privates as pv
 from scheduler.config import ALL_COURTS, COURTS, DAYS, PRACTICE_COURT, court_name, court_short
 from ui import dates
 from ui.common import plural
-from ui.edits import submit_request
+from ui.edits import cancel_own_private, submit_request
 from ui.state import S
 
 
@@ -154,8 +154,9 @@ def render():
 
 
 # ---- Changing or cancelling a booked private (Nov 20, 2026) ---------------------------------------
-# Admins change a private straight away. Coaches ask to change or cancel one of theirs: the request
-# goes to the Requests tab, like their other requests, and approving it changes the booking.
+# Admins change a private straight away. Coaches ask to change one of theirs: the request goes to the
+# Requests tab, like their other requests, and approving it changes the booking. A coach cancelling
+# one of their own privates needs no approval (Dec 2026): it comes off right away and the admins are emailed.
 
 def _fields(key: str, p0: dict, others: list[dict], coach_opts: list[str], pick_coach: bool):
     """The private's details, filled in from `p0`, checked against the schedule and the `others`.
@@ -223,7 +224,7 @@ def _taken_note(taken: list[str], free: list) -> None:
 
 
 def _change(privs: list[dict], coach_opts: list[str]):
-    """Admins: change or remove a booked private. Coaches: ask to change or cancel one of theirs."""
+    """Admins: change or remove a booked private. Coaches: ask to change one of theirs, or cancel it."""
     CAN, MY_COACH = S.CAN, S.MY_COACH
     if CAN:
         pick = privs
@@ -268,7 +269,8 @@ def _change(privs: list[dict], coach_opts: list[str]):
                 st.session_state.flash = f"Removed {p0['coach']}'s private ({pv.describe(p0)})."
                 st.rerun()
         else:
-            st.caption("A scheduling admin approves the change (you'll get an email). Until then it stays as it is.")
+            st.caption("A change needs a scheduling admin's OK (you'll get an email); until then it stays as it is. "
+                       "Cancelling takes it off right away.")
             why = st.text_input("Note to the scheduling admins (optional)", key=f"pv_edit_why_{sel}",
                                 placeholder="e.g. the player can't make 4:00 anymore")
             c1, c2, _ = st.columns([1, 1, 2])
@@ -279,7 +281,16 @@ def _change(privs: list[dict], coach_opts: list[str]):
                                f"Change {p0['coach']}'s private: {pv.describe(p0)} → {pv.describe(new)}",
                                {"private": row, "was": was},
                                ("; ".join(clash) + ". " if clash else "") + why.strip())
-            if c2.button("Ask to cancel", key="pv_edit_cancel", width="stretch"):
-                st.session_state["_pv_edit_reset"] = True
-                submit_request("private_cancel", p0.get("team", ""),
-                               f"Cancel {p0['coach']}'s private: {pv.describe(p0)}", {"was": was}, why.strip())
+            # Dec 2026: cancelling one of their own privates needs no approval (changing or adding one does)
+            if c2.button("Cancel this private", key="pv_edit_cancel", width="stretch"):
+                st.session_state["_pv_cancel_sure"] = sel
+            if st.session_state.get("_pv_cancel_sure") == sel:
+                st.warning(f"Cancel {pv.describe(p0)}? It comes off the schedule right away.")
+                c1, c2, _ = st.columns([1, 1, 2])
+                if c1.button("Yes, cancel it", type="primary", key="pv_cancel_yes", width="stretch"):
+                    st.session_state.pop("_pv_cancel_sure", None)
+                    st.session_state["_pv_edit_reset"] = True
+                    cancel_own_private(was, f"{p0['coach']}'s private, {pv.describe(p0)}", why.strip())
+                if c2.button("Keep it", key="pv_cancel_no", width="stretch"):
+                    st.session_state.pop("_pv_cancel_sure", None)
+                    st.rerun()

@@ -984,19 +984,25 @@ def test_coach_asks_to_change_and_cancel_privates(db, monkeypatch):
     pr = at2.session_state["inp"].privates
     assert len(pr) == 1 and pr.iloc[0]["time"] == "5:00 PM"
     assert db.get_request(r["id"])["status"] == "approved"
-    # Then the coach asks to cancel it, and that's approved too.
+    from scheduler.storage import read_payload
+    # Then the coach cancels it: no approval needed (Dec 2026). "Keep it" backs out; "Yes" takes it off.
     at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
     _go(at, "Privates")
     at.selectbox(key="pv_edit_pick").set_value(0).run()
     at.button(key="pv_edit_cancel").click().run()
+    at.button(key="pv_cancel_no").click().run()
     assert not at.exception, at.exception
-    c = db.requests("pending")[0]
-    assert c["kind"] == "private_cancel"
+    assert len(read_payload(db.get(pid)["payload"])[0].privates.dropna(how="all")) == 1
+    at.selectbox(key="pv_edit_pick").set_value(0).run()
+    at.button(key="pv_edit_cancel").click().run()
+    at.button(key="pv_cancel_yes").click().run()
+    assert not at.exception, at.exception
+    assert not db.requests("pending")                      # nothing for the admins to approve
+    assert len(read_payload(db.get(pid)["payload"])[0].privates.dropna(how="all")) == 0   # saved
+    assert len(at.session_state["inp"].privates.dropna(how="all")) == 0
+    assert any(a["action"] == "Private cancelled" for a in db.activity())
     at2, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
-    _go(at2, "Requests")
-    at2.button(key=f"rq_ok_{c['id']}").click().run()
-    assert not at2.exception, at2.exception
-    assert len(at2.session_state["inp"].privates) == 0
+    assert len(at2.session_state["inp"].privates.dropna(how="all")) == 0
 
 
 def test_add_coaches_from_schedule(db, monkeypatch):

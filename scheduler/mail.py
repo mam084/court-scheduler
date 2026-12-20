@@ -40,6 +40,21 @@ def new_request(req: dict, link: str = "") -> tuple[str, str, str]:
     return subject, text, _wrap("New change request", body, link)
 
 
+def private_cancelled(who: str, email: str, summary: str, note: str = "", link: str = "") -> tuple[str, str, str]:
+    """To the scheduling admins, just so they know (Dec 2026): a coach cancelled one of their own privates.
+    Cancelling needs no approval; changing or adding one still does."""
+    subject = f"{who} cancelled a private: {summary}"
+    extra = f"\nNote: {note}" if note else ""
+    text = (f"{who} ({email}) cancelled one of their privates:\n\n  {summary}{extra}\n\n"
+            f"It's off the schedule already; nothing to approve.\n\n{FOOT}")
+    body = (f"<p><b>{_h.escape(who)}</b> ({_h.escape(email)}) cancelled one of their privates:</p>"
+            f'<p style="font-size:16px;padding:10px 12px;background:#f3f5fa;border-radius:6px">'
+            f"{_h.escape(summary)}</p>"
+            + (f"<p><i>Note:</i> {_h.escape(note)}</p>" if note else "")
+            + "<p>It's off the schedule already; nothing to approve.</p>")
+    return subject, text, _wrap("Private cancelled", body, link)
+
+
 def decision(req: dict, status: str, by: str, note: str = "", link: str = "") -> tuple[str, str, str]:
     """Back to the coach: approved or declined."""
     word = {"approved": "Approved", "denied": "Declined"}.get(status, status.title())
