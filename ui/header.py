@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pandas as pd
 import streamlit as st
 
+from scheduler import clock
 from scheduler import privates as pv
 from scheduler.coach_load import two_places
 from scheduler.data import program_coach_conflicts, tournament_conflicts
@@ -180,7 +183,19 @@ def render():
         m = result.metrics
         if CAN:
             status_banner(start, end, bool(st.session_state.get("published")))
+        # Dec 20, 2026: dates that have already passed don't raise warnings (a week counts as passed once
+        # its Saturday is over; single days once the day is over).
+        today = clock.today()
+
+        def gone(d) -> bool:
+            return pd.Timestamp(d).date() < today
+
+        def week_gone(ws) -> bool:
+            return pd.Timestamp(ws).date() + timedelta(days=6) < today
+
         short = result.shortfalls
+        if len(short):
+            short = short[~short["week_of"].map(week_gone)]
         if len(short) and COACH_VIEW:
             short = short[short["team"].map(mine)]
         if len(short):
@@ -191,7 +206,7 @@ def render():
                                  if n == len(lines) else f"**Teams short of practices ({plural(n, 'week')}):**",
                                  lines, "" if COACH_VIEW else "Why each one happened is in the **Review** tab, and "
                                                               "the full week-by-week counts are there too."))
-        my_broken = [b for b in result.broken if mine(b["team"])]
+        my_broken = [b for b in result.broken if mine(b["team"]) and not gone(b["date"])]
         if my_broken:
             lines = [f"**{b['team']}** · {b['date']:%a %b %-d} {b['slot_label']}: {b['who']}" for b in my_broken]
             alerts.append(_alert(st.warning, "nodate", lambda n: f"**{plural(n, 'practice')} had to go on a "
@@ -200,12 +215,15 @@ def render():
         a_ = result.assignments
         pins = a_[(a_["kind"] == "Practice") & (a_["pinned"] == True)] if "pinned" in a_ else a_.iloc[0:0]  # noqa: E712
         t_lines = [f"**{r.name}** · {r.date:%a %b %-d} {r.slot_label}: {why}"
-                   for r in pins.itertuples() if mine(r.name) and (why := tournament_note(r.name, r.date))]
+                   for r in pins.itertuples()
+                   if mine(r.name) and not gone(r.date) and (why := tournament_note(r.name, r.date))]
         if t_lines:
             alerts.append(_alert(st.warning, "tourn", lambda n: f"**{plural(n, 'practice')} placed by hand next to "
                                  "or during the team's tournament** (the scheduler never puts one there; undo it in "
                                  "**Edit practices** → Manual changes if it's a mistake):", t_lines))
         iss = result.issues if result.issues is not None else pd.DataFrame(columns=["issue"])
+        if len(iss) and "week_of" in iss.columns:
+            iss = iss[~iss["week_of"].map(week_gone)]
         if COACH_VIEW and len(iss):
             iss = iss[iss["team"].map(mine)]
         satsun = iss[iss["issue"].astype(str).str.startswith("Saturday then Sunday")] if len(iss) else iss
@@ -237,7 +255,7 @@ def render():
                                   for r in asst.itertuples()]))
         # A coach on two things at once (two teams, or a team and a program they work), live from the
         # schedule, so hand edits and imported weeks count too. A coach sees only their own.
-        clash = two_places(result.assignments)
+        clash = [x for x in two_places(result.assignments) if not gone(x["date"])]
         if COACH_VIEW:
             clash = [x for x in clash if MY_COACH and x["coach"] == MY_COACH]
         if clash:

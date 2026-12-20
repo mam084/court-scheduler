@@ -306,3 +306,19 @@ def off_preference(a: pd.DataFrame) -> pd.DataFrame:
                 why.append("2nd-choice wishlist time")
         out.append("; ".join(dict.fromkeys(why)))
     return a.assign(off_pref=out)
+
+
+def upcoming_then_past(df: pd.DataFrame, table, key: str, noun: str = "practice", height_cap: int = 420):
+    """Dec 20, 2026: a list of practices/sessions with what's coming up first (soonest at the top) and the
+    ones already past tucked behind a toggle (most recent first). `df` has a `date` column and is in date
+    order; `table(rows)` turns rows into the DataFrame shown."""
+    from scheduler import clock
+    today = clock.today()
+    up = df[df["date"] >= today]
+    past = df[df["date"] < today].iloc[::-1]
+    if len(up):
+        st.dataframe(table(up), hide_index=True, width="stretch", height=min(height_cap, 38 + 35 * len(up)))
+    else:
+        st.caption(f"No upcoming {noun}s.")
+    if len(past) and st.toggle(f"Show past {noun}s ({len(past)})", key=key):
+        st.dataframe(table(past), hide_index=True, width="stretch", height=min(height_cap, 38 + 35 * len(past)))

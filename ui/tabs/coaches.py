@@ -10,7 +10,7 @@ from scheduler.coach_load import BAD_SCORE, coach_flags, coach_scores
 from scheduler.config import DAYS, SLOT_KEYS, SLOTS, WEEKDAY_KEYS, WEEKEND_KEYS, court_name, court_short
 from scheduler.data import COLUMNS
 from scheduler.export import to_ics
-from ui.common import plural
+from ui.common import plural, upcoming_then_past
 from ui.edits import change_prefs, pref_key
 from ui.state import S
 
@@ -153,21 +153,21 @@ def render():
                            "Coach schedules for every coach.")
             st.markdown(f"**{coach}'s schedule** · {plural(len(mine), 'session')}")
             if len(mine):
-                show = mine.assign(date=mine["date"].map(lambda d: f"{d:%a %b} {d.day}"))
-                st.dataframe(
-                    show[["date", "slot_label", "court", "kind", "name", "role"]].rename(columns={
+                # Dec 20, 2026: upcoming first (soonest at the top), past ones behind a toggle
+                upcoming_then_past(mine, lambda rows: rows.assign(
+                    date=rows["date"].map(lambda d: f"{d:%a %b} {d.day}"))[
+                    ["date", "slot_label", "court", "kind", "name", "role"]].rename(columns={
                         "date": "Date", "slot_label": "Time", "court": "Court", "kind": "Type",
-                        "name": "Team / Program", "role": "Role"}),
-                    hide_index=True, width="stretch")
+                        "name": "Team / Program", "role": "Role"}), key=f"co_past_{coach}", noun="session",
+                    height_cap=600)
                 mine_p = [p for p in privs if p["coach"] == coach]
                 if mine_p:
                     st.markdown(f"**{coach}'s privates** · {plural(len(mine_p), 'session')}")
-                    st.dataframe(pd.DataFrame([{"Date": f"{p['date']:%a %b %-d}",
-                                                "Time": f"{p['time']}–{p['end_label']}",
-                                                "Court": court_name(p["court"]), "Type": pv.TYPE_LABELS[p["type"]],
-                                                "Team": p["team"],
-                                                "Player": p["player"]} for p in mine_p]),
-                                 hide_index=True, width="stretch")
+                    pdf = pd.DataFrame(sorted(mine_p, key=lambda p: (p["date"], p["start"])))
+                    upcoming_then_past(pdf, lambda rows: pd.DataFrame([{
+                        "Date": f"{p.date:%a %b %-d}", "Time": f"{p.time}–{p.end_label}",
+                        "Court": court_name(p.court), "Type": pv.TYPE_LABELS[p.type], "Team": p.team,
+                        "Player": p.player} for p in rows.itertuples()]), key=f"co_ppast_{coach}", noun="private")
                 st.download_button("Export to personal calendar (.ics)",
                                    lambda: to_ics(result, coach),
                                    f"{coach.replace(' ', '_')}_{start:%Y%m%d}-{end:%Y%m%d}.ics",

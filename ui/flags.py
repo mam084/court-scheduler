@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from html import escape as html_escape
 
 import pandas as pd
@@ -24,11 +24,11 @@ def _span(a, b) -> str:
 
 def coverage_flags() -> list[dict]:
     """Every coach clash (tournaments, programs) as a one-line flag with a stable id."""
-    start, end, t_conflicts, p_conflicts = S.start, S.end, S.t_conflicts, S.p_conflicts
+    t_conflicts, p_conflicts = S.t_conflicts, S.p_conflicts
     out = []
     for c in t_conflicts:
-        if c["end"] < clock.today() and not (c["start"] <= end and c["end"] >= start):
-            continue  # over and done, and not in the dates being looked at
+        if c["end"] < clock.today():
+            continue  # over and done (Dec 20, 2026: even in the dates being looked at)
         if c["kind"] == "two_travel":
             text = (f"**{c['coach']}** has two travel tournaments: **{c['travel']}** "
                     f"({', '.join(c['teams'])}) and **{c['travel2']}** ({', '.join(c['teams2'])})")
@@ -41,7 +41,9 @@ def coverage_flags() -> list[dict]:
                     "tag": tag, "area": "tournament"})
     for c in p_conflicts:
         (pa, pb), (sa, sb) = c["programs"], c["slots"]
-        ds = c["dates"]
+        ds = [d for d in c["dates"] if d >= clock.today()]  # Dec 20, 2026: only days still to come
+        if not ds:
+            continue
         when = (_span(ds[0], ds[0]) if len(ds) == 1 else f"{ds[0]:%b %-d} + {len(ds) - 1} more")
         out.append({"id": f"pp|{c['coach']}|{pa}|{pb}|{sa}|{sb}", "when": when, "sort": ds[0],
                     "text": f"**{c['coach']}** is on **{pa}** ({sa}) and **{pb}** ({sb}) at the same time",
@@ -66,7 +68,10 @@ def sub_flags(result) -> list[dict]:
     if iss is None or not len(iss):
         return []
     out = []
+    last_week = clock.today() - timedelta(days=6)
     for r in iss[iss["issue"].astype(str).str.startswith("Needs a sub")].itertuples():
+        if pd.Timestamp(r.week_of).date() < last_week:
+            continue  # Dec 20, 2026: that week is over
         when = str(r.issue).split(": ", 1)[-1]
         detail = str(r.detail).replace("Possible if ", "")
         out.append({"id": f"sub|{r.team}|{when}", "when": when, "sort": pd.Timestamp(r.week_of).date(),

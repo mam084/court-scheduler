@@ -88,8 +88,9 @@ def email_practices(ver: dict, coaches: list[str], only_me: bool, progress=None)
 def _main():
     """Publishing a version and what changed since."""
     start, end, published, result, cleaned, MY_COACH = S.start, S.end, S.published, S.result, S.cleaned, S.MY_COACH
-    st.markdown("Publish when you send the schedule to coaches. Later rebuilds keep practices where the published "
-                "version had them when possible, and this page lists what changed since.")
+    st.markdown("Publish to make a new set of dates visible to coaches. Once dates are published, there's no need to "
+                "publish them again: hand edits, approved requests and added practices show up for coaches (and on "
+                "Google Calendar) right away. This page also lists what changed since a published version.")
     if result is None:
         st.caption("Build the schedule first.")
     else:
