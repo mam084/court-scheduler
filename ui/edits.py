@@ -346,6 +346,48 @@ def change_prefs(team: str, add_wish: dict | None, add_avoid: dict | None, drop_
     st.rerun()
 
 
+def cancel_own_private(was: dict, summary: str, note: str = ""):
+    """A coach cancels one of their own privates (Dec 2026): no approval needed, unlike changing or adding one.
+    Taken out of the latest saved copy (so nobody else's edits are overwritten), saved right away, logged,
+    and the scheduling admins are emailed so they know."""
+    from scheduler import privates as pv
+    from scheduler.storage import StaleSave
+    store, APP_LINK, VIEWER = S.store, S.APP_LINK, S.VIEWER
+    pid = st.session_state.project_id
+    for attempt in range(2):  # someone else saved in between: read again and try once more
+        rec = store.get(pid)
+        if rec is None:
+            st.error("This schedule was deleted.")
+            return
+        i_, s_, e_, settings_, r_ = read_payload(rec["payload"])
+        pos = pv.find(i_.privates, was, s_.year)
+        if pos is None:
+            st.session_state.flash = "That private isn't booked anymore (it was already changed or removed)."
+            open_project(pid)
+            st.rerun()
+        i_.privates = pv.replace(i_.privates, pos, None)
+        try:
+            store.save(pid, rec["name"], make_payload(i_, s_, e_, settings_, r_, read_published(rec["payload"]),
+                                                      periods=rec["payload"].get("periods")),
+                       expect=str(rec["updated_at"]))
+            break
+        except StaleSave:
+            if attempt:
+                st.error("Couldn't cancel it just now (the schedule was being saved). Please try again.")
+                return
+    me_ = VIEWER.person
+    who = VIEWER.who.label if VIEWER.who else "A coach"
+    email = me_.email if me_ else ""
+    store.log(VIEWER.log_name, "Private cancelled", summary + (f" ({note})" if note else ""), pid)
+    to = sched_admin_emails(exclude=email)
+    if to:
+        send_mail(to, mail.private_cancelled(who, email, summary, note, APP_LINK), reply_to=email or None)
+    saved_changed()
+    open_project(pid)
+    st.session_state.flash = f"Cancelled: {summary}. The scheduling admins were emailed so they know."
+    st.rerun()
+
+
 def submit_request(kind: str, team: str, summary: str, detail: dict, note: str = ""):
     """A coach asks for a change. Saved for the scheduling admins (Requests tab) and emailed to them."""
     store, APP_LINK, VIEWER, start, end = S.store, S.APP_LINK, S.VIEWER, S.start, S.end
