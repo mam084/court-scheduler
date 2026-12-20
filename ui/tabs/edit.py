@@ -22,7 +22,7 @@ from scheduler.config import (
 )
 from scheduler.data import COLUMNS, parse_breaks
 from ui import dates
-from ui.common import plural, tournament_note
+from ui.common import plural, tournament_note, upcoming_then_past
 from ui.edits import apply_overrides, change_prefs, open_courts, pref_key, submit_request
 from ui.state import S
 
@@ -365,11 +365,12 @@ def render():
             if CAN:
                 st.markdown("**Practices**")
             if len(tp):
-                st.dataframe(pd.DataFrame({
-                    "Date": tp["date"].map(lambda d: f"{d:%a %b %-d}"), "Time": tp["slot_label"],
-                    "Court": tp["court"],
-                    "Paired": (tp["paired"] if "paired" in tp else pd.Series("", index=tp.index)).fillna(""),
-                }), hide_index=True, width="stretch", height=min(420, 38 + 35 * len(tp)))
+                # Dec 20, 2026: upcoming first (soonest at the top), past ones behind a toggle
+                upcoming_then_past(tp, lambda rows: pd.DataFrame({
+                    "Date": rows["date"].map(lambda d: f"{d:%a %b %-d}"), "Time": rows["slot_label"],
+                    "Court": rows["court"],
+                    "Paired": (rows["paired"] if "paired" in rows else pd.Series("", index=rows.index)).fillna(""),
+                }), key=f"ed_past_{e_team}")
             else:
                 st.caption("No practices in this schedule.")
 

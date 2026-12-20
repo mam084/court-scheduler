@@ -2356,3 +2356,39 @@ def test_rooms_admins_only():
     from ui.nav import views
     assert "Rooms" in views(True, False, False)
     assert "Rooms" not in views(False, True, False)
+
+
+def test_past_dates_raise_no_warnings(db, monkeypatch):
+    """Dec 20, 2026: once dates have passed, their warnings (short weeks, back-to-backs, two places at
+    once…) and coverage flags no longer show."""
+    from streamlit.testing.v1 import AppTest
+    pid = _save(db, "Past", 12)
+    labels = []
+    for today in ("2026-10-25", "2026-12-15"):
+        monkeypatch.setenv("COURT_TODAY", today)
+        at = AppTest.from_file("../app.py", default_timeout=180)
+        at.query_params["project"] = pid
+        at.run()
+        assert not at.exception, at.exception
+        labels.append([e.label for e in at.expander])
+    before, after = labels
+    assert any("warning" in lb and not lb.startswith("No warnings") for lb in before), before
+    assert not any("warning" in lb and not lb.startswith("No warnings") for lb in after), after
+    assert not any("coverage flag" in lb and "to sort out" in lb for lb in after), after
+
+
+def test_team_practices_upcoming_first_past_tucked_away(db, monkeypatch):
+    """Dec 20, 2026: a team's practice list starts with the next practice; past ones are behind a toggle."""
+    monkeypatch.setenv("COURT_TODAY", "2026-11-15")
+    at, _ = _open(db, "Upcoming", 12)
+    _go(at, "Edit practices")
+    assert not at.exception, at.exception
+    team = at.selectbox(key="ed_team").value
+    df = at.dataframe[0].value
+    first = df["Date"].iloc[0]
+    assert all(d.split()[1] == "Nov" and int(d.split()[2]) >= 15 for d in df["Date"]), first
+    tog = at.toggle(key=f"ed_past_{team}")
+    tog.set_value(True).run()
+    past = at.dataframe[1].value
+    assert len(past) and all(int(d.split()[2]) < 15 for d in past["Date"])
+    assert int(past["Date"].iloc[0].split()[2]) >= int(past["Date"].iloc[-1].split()[2])   # most recent first
