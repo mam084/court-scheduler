@@ -2352,10 +2352,51 @@ def test_rooms_reserve_clash_and_cancel(db, monkeypatch):
     assert list(at.session_state["inp"].rooms["room"]) == ["Big"]
 
 
-def test_rooms_admins_only():
+def test_rooms_for_everyone():
     from ui.nav import views
     assert "Rooms" in views(True, False, False)
-    assert "Rooms" not in views(False, True, False)
+    assert "Rooms" in views(False, True, False)      # Dec 20, 2026: coaches send room requests
+
+
+def test_coach_room_request_approved(db, monkeypatch):
+    """Dec 20, 2026: a coach asks for a conference room; it goes to Requests (not straight onto Rooms),
+    and approving reserves it. A request for a time that's since been taken can't be approved."""
+    from datetime import time
+    from scheduler.storage import read_payload
+    monkeypatch.setenv("COURT_TODAY", "2026-11-09")
+    pid = _save(db, "Roles", 20, publish=True)
+    db.save_user("remy@sdvbc.org", "Remy", "Remy")
+    at, _ = _as(db, monkeypatch, "remy@sdvbc.org", pid=pid)
+    _go(at, "Rooms")
+    assert not at.exception, at.exception
+    assert not any(b.key in ("rm_go", "rm_rm") for b in at.button)          # coaches can't book or cancel
+    at.radio(key="rm_room").set_value("Big").run()
+    at.date_input(key="rm_date").set_value(date(2026, 11, 20)).run()
+    at.time_input(key="rm_start").set_value(time(18, 0)).run()
+    at.time_input(key="rm_end").set_value(time(19, 15)).run()
+    at.text_input(key="rm_note").set_value("parent meeting").run()
+    at.button(key="rm_ask").click().run()
+    assert not at.exception, at.exception
+    req = db.requests("pending")[0]
+    assert req["kind"] == "room" and "Big conference room" in req["summary"]
+    assert read_payload(db.get(pid)["payload"])[0].rooms.dropna(how="all").empty   # not booked yet
+    db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
+    at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
+    _go(at, "Requests")
+    assert any("The room is free then" in c.value for c in at.caption)
+    next(b for b in at.button if b.key == f"rq_ok_{req['id']}").click().run()
+    assert not at.exception, at.exception
+    assert db.get_request(req["id"])["status"] == "approved"
+    r = read_payload(db.get(pid)["payload"])[0].rooms.dropna(how="all").iloc[-1]
+    assert (r["room"], r["date"], r["start"], r["end"]) == ("Big", "11/20/2026", "6:00 PM", "7:15 PM")
+    # a second request for an overlapping time: flagged, can't be approved
+    at2, _ = _as(db, monkeypatch, "remy@sdvbc.org", pid=pid)
+    _go(at2, "Rooms")
+    at2.radio(key="rm_room").set_value("Big").run()
+    at2.date_input(key="rm_date").set_value(date(2026, 11, 20)).run()
+    at2.time_input(key="rm_start").set_value(time(18, 30)).run()
+    at2.time_input(key="rm_end").set_value(time(20, 0)).run()
+    assert at2.button(key="rm_ask").disabled
 
 
 def test_past_dates_raise_no_warnings(db, monkeypatch):

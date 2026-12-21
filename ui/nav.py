@@ -24,8 +24,8 @@ ALL_VIEWS = [
 ]
 (TAB_MINE, TAB_COURT, TAB_CAL, TAB_COACH, TAB_EDIT, TAB_PRIV, TAB_ROOMS, TAB_REQ, TAB_PROG, TAB_TOURN, TAB_OPEN,
  TAB_PECK, TAB_INPUTS, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_ACCESS) = ALL_VIEWS
-# Rooms (conference room reservations, Dec 2026) is admins-only while it's being tried out.
-ADMIN_ONLY = {TAB_ROOMS, TAB_PROG, TAB_TOURN, TAB_OPEN, TAB_PECK, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_INPUTS}
+# Rooms (conference room reservations, Dec 2026): admins book; coaches send requests (Dec 20, 2026).
+ADMIN_ONLY = {TAB_PROG, TAB_TOURN, TAB_OPEN, TAB_PECK, TAB_BUILD, TAB_PUB, TAB_REVIEW, TAB_INPUTS}
 
 # The admins' sidebar menu, in groups.
 GROUPS = [

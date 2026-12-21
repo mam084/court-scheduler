@@ -1,7 +1,8 @@
 """Rooms: reserve the small or big conference room for any stretch of time (Dec 2026).
 
 Reservations are kept with the club's other tables (the Rooms sheet) but stay off
-the schedule, the court view, the calendar and Google Calendar. Admins only for now.
+the schedule, the court view, the calendar and Google Calendar. Scheduling admins book
+straight away; coaches send a request (Dec 20, 2026) that an admin approves on Requests.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from scheduler import clock as today_clock
 from scheduler import rooms as rm
 from scheduler.data import COLUMNS
 from ui.common import plural
+from ui.edits import submit_request
 from ui.state import S
 
 _STEP = timedelta(minutes=5)
@@ -31,10 +33,14 @@ def _table(inp) -> pd.DataFrame:
 
 def render():
     """Rooms section."""
-    inp, VIEWER = S.inp, S.VIEWER
+    inp, VIEWER, CAN = S.inp, S.VIEWER, S.CAN
     res = rm.reservations(_table(inp))
-    st.markdown("Reserve the **small** or **big conference room** for any length of time. "
-                "Reservations stay here: they don't go on the schedule or any calendar.")
+    if CAN:
+        st.markdown("Reserve the **small** or **big conference room** for any length of time. "
+                    "Reservations stay here: they don't go on the schedule or any calendar.")
+    else:
+        st.markdown("Ask for the **small** or **big conference room** for any length of time. A scheduling admin "
+                    "approves it, and you'll get an email either way. Below are the times already taken.")
     if st.session_state.pop("rm_clear", False):  # just booked: start the form over
         for k in ("rm_start", "rm_end", "rm_note"):
             st.session_state.pop(k, None)
@@ -51,7 +57,8 @@ def render():
         who_default = VIEWER.who.label if VIEWER and VIEWER.who else ""
         c1, c2 = st.columns(2)
         who = c1.text_input("Reserved for", value=who_default, key="rm_who", placeholder="Who's using the room")
-        note = c2.text_input("Note (optional)", key="rm_note", placeholder="e.g. parent meeting")
+        note = c2.text_input("Note (optional)" if CAN else "What it's for (optional)", key="rm_note",
+                             placeholder="e.g. parent meeting")
 
         problem = None
         if end <= start:
@@ -69,16 +76,22 @@ def render():
         else:
             st.caption(f"{rm.ROOM_LABELS[room]} · {day:%a %b %-d} · {rm.clock(start)}–{rm.clock(end)} "
                        f"({rm.length(end - start)})")
-        if st.button("Reserve", type="primary", key="rm_go", disabled=bool(problem)):
+        if CAN and st.button("Reserve", type="primary", key="rm_go", disabled=bool(problem)):
             new = pd.DataFrame([rm.row(room, day, start, end, who, note)], columns=COLUMNS["Rooms"])
             inp.rooms = pd.concat([_table(inp), new], ignore_index=True).astype(object)
             st.session_state.rm_clear = True
             st.session_state.flash = (f"Reserved the {rm.ROOM_LABELS[room].lower()}: {day:%a %b %-d}, "
                                       f"{rm.clock(start)}–{rm.clock(end)}.")
             st.rerun()
+        if not CAN and st.button("Send request", type="primary", key="rm_ask", disabled=bool(problem)):
+            st.session_state.rm_clear = True
+            row = rm.row(room, day, start, end, who, note)
+            submit_request("room", "", f"{rm.ROOM_LABELS[room]} on {day:%a %b %-d}, {rm.clock(start)}–"
+                           f"{rm.clock(end)}" + (f" for {row['who']}" if row["who"] else ""),
+                           {"room": row}, note.strip())
 
     _day(res, day)
-    _list(inp, res)
+    _list(inp, res, CAN)
 
 
 def _day(res: list[dict], day: date):
@@ -96,8 +109,8 @@ def _day(res: list[dict], day: date):
                             + (f" · {r['who']}" if r["who"] else "") + (f" · *{r['note']}*" if r["note"] else ""))
 
 
-def _list(inp, res: list[dict]):
-    """Every reservation (upcoming by default), with a way to remove them."""
+def _list(inp, res: list[dict], can: bool = True):
+    """Every reservation (upcoming by default), with a way to remove them (admins)."""
     st.subheader("Reservations")
     c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
     which = c1.multiselect("Only these rooms", rm.ROOMS, format_func=rm.ROOM_LABELS.get, key="rm_filter")
@@ -112,6 +125,8 @@ def _list(inp, res: list[dict]):
                                 "Length": rm.length(r["end"] - r["start"]), "Reserved for": r["who"],
                                 "Note": r["note"]} for r in shown]),
                  hide_index=True, width="stretch")
+    if not can:
+        return
     labels = {rm.describe(r) + (f" · {r['note']}" if r["note"] else "") + f" [#{r['row'] + 1}]": r["row"]
               for r in shown}
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
