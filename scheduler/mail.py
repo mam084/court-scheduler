@@ -59,7 +59,8 @@ def decision(req: dict, status: str, by: str, note: str = "", link: str = "") ->
     """Back to the coach: approved or declined."""
     word = {"approved": "Approved", "denied": "Declined"}.get(status, status.title())
     subject = f"{word}: {req['summary']}"
-    done = "It's off the schedule now." if req.get("kind") == "private_cancel" else "It's on the schedule now."
+    done = {"private_cancel": "It's off the schedule now.",
+            "room": "The room is reserved for you."}.get(req.get("kind"), "It's on the schedule now.")
     why = f"\n{by}: {note}" if note else ""
     text = (f"Your request was {word.lower()} by {by}:\n\n  {req['summary']}{why}\n\n"
             + (f"{done}\n\n" if status == "approved" else "") + FOOT)

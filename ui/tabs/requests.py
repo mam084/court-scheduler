@@ -10,7 +10,9 @@ import streamlit as st
 from scheduler import clock
 from scheduler import google as gsvc
 from scheduler import privates as pv
+from scheduler import rooms as rm
 from scheduler.config import ALL_COURTS, DAYS, SLOTS, court_name, court_short
+from scheduler.data import COLUMNS
 from scheduler.solver import week_start
 from scheduler.storage import MAIN_ID
 from scheduler.views import club_stripes, court_grid_html, week_dates
@@ -30,7 +32,7 @@ def approve(req: dict, note: str):
     """Puts a request's change into the schedule; it's marked approved once the rebuild works."""
     inp = S.inp
     d = req["detail"]
-    if req["kind"] in ("private", "private_change", "private_cancel"):
+    if req["kind"] in ("private", "private_change", "private_cancel", "room"):
         # Dec 3, 2026: a private request is marked approved (and the coach emailed) only once the
         # private is saved: session.autosave finishes it. If the save is stopped (someone else changed
         # the schedule meanwhile), the request stays waiting and can be approved again.
@@ -38,7 +40,17 @@ def approve(req: dict, note: str):
         now = S.store.get_request(req["id"])
         if (busy and busy[0]["id"] == req["id"]) or not now or now["status"] != "pending":
             st.rerun()  # already being approved (a second click) or already decided: add nothing
-        if req["kind"] == "private":
+        if req["kind"] == "room":  # Dec 20, 2026: a coach's conference room request
+            ok_, _ = _room_check(req)
+            if not ok_:
+                st.session_state.flash = "That room is already reserved then. Decline the request with a note."
+                st.rerun()
+            rooms_ = getattr(inp, "rooms", None)
+            if not isinstance(rooms_, pd.DataFrame):
+                rooms_ = pd.DataFrame(columns=COLUMNS["Rooms"])
+            inp.rooms = pd.concat([rooms_, pd.DataFrame([d["room"]], columns=COLUMNS["Rooms"])],
+                                  ignore_index=True).astype(object)
+        elif req["kind"] == "private":
             inp.privates = pd.concat([inp.privates, pd.DataFrame([d["private"]])], ignore_index=True)
         else:  # Nov 20, 2026
             pos = pv.find(inp.privates, d["was"], _year())
@@ -150,6 +162,27 @@ def _booked_now(req: dict) -> dict | None:
     return next((p for p in (S.privs or []) if p["row"] == pos), None) if pos is not None else None
 
 
+def _room_check(req: dict) -> tuple[bool, str]:
+    """A room request: (still free?, what's there if not)."""
+    one = rm.reservations(pd.DataFrame([(req.get("detail") or {}).get("room") or {}], columns=COLUMNS["Rooms"]))
+    if not one:
+        return False, "Couldn't read this request's room, date or times."
+    r = one[0]
+    clash = rm.clashes(rm.reservations(getattr(S.inp, "rooms", None)), r["room"], r["date"], r["start"], r["end"])
+    return (not clash), "; ".join(rm.describe(c) for c in clash)
+
+
+def _review_room(req: dict) -> tuple[bool, dict]:
+    """A coach's conference room request (Dec 20, 2026): is the room still free then?"""
+    ok_, what = _room_check(req)
+    if not ok_:
+        st.warning(("Already reserved then: " + what + ".") if what and not what.startswith("Couldn't")
+                   else what)
+    else:
+        st.caption("The room is free then. Approving reserves it (Rooms tab).")
+    return ok_, req
+
+
 def _review_private_cancel(req: dict) -> tuple[bool, dict]:
     """A coach asking to cancel a private: is it still booked?"""
     p = _booked_now(req)
@@ -227,7 +260,8 @@ def _pending_card(r: dict, me_email: str):
             st.caption("You asked for this, so another scheduling admin has to decide it.")
         ok_, r_go = (_review(r) if r["kind"] in ("move", "extra")
                      else _review_private(r) if r["kind"] in ("private", "private_change")
-                     else _review_private_cancel(r) if r["kind"] == "private_cancel" else (True, r))
+                     else _review_private_cancel(r) if r["kind"] == "private_cancel"
+                     else _review_room(r) if r["kind"] == "room" else (True, r))
         c1, c2, c3, c4 = st.columns([3, 1, 1, 1], vertical_alignment="bottom")
         note_ = c1.text_input("Note to the coach (optional)", key=f"rq_note_{r['id']}",
                               placeholder="e.g. moved to Court 5 instead")
@@ -246,7 +280,7 @@ def _pending_card(r: dict, me_email: str):
 
 
 _KIND = {"move": "move", "extra": "extra practice", "cancel": "cancel", "private": "private",
-         "private_change": "private change", "private_cancel": "private cancel"}
+         "private_change": "private change", "private_cancel": "private cancel", "room": "conference room"}
 
 
 def render():
@@ -296,8 +330,8 @@ def render():
                     "By": r["decided_by"], "Note": r["decision_note"]} for r in done_]),
                     hide_index=True, width="stretch")
     else:
-        st.markdown("Your requests and what was decided. Ask for practice changes in **Ask for a change**, and for "
-                    "privates in **Privates**.")
+        st.markdown("Your requests and what was decided. Ask for practice changes in **Ask for a change**, for "
+                    "privates in **Privates**, and for a conference room in **Rooms**.")
         mine_ = store.requests(email=me_email) if me_email else []
         if not mine_:
             st.caption("No requests yet.")
