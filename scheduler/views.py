@@ -130,6 +130,12 @@ CSS = """
 .cs-grid th .cs-thead-t .cs-chip { margin: 0 0 3px 0; padding: 2px 5px; font-size: 11px; line-height: 1.2; }
 .cs-grid th .cs-thead-t .cs-chip span { display: block; font-weight: 400; font-size: 10.5px; opacity: .9; }
 .cs-grid tr.cs-pc td, .cs-grid tr.cs-pcb td { background: #F6F3EC; }
+/* Dec 21, 2026: conference room reservations, in a row under the practice court */
+.cs-grid tr.cs-rooms td { background: #F2F4F8; border-top: 3px solid #1F2A44; padding: 3px 4px; vertical-align: top; }
+.cs-grid tr.cs-rooms td.cs-daycell { background: #E4E8F0; color: #2A3550; }
+.cs-room { font-size: 11.5px; line-height: 1.3; padding: 1px 4px; margin: 1px 0; border-left: 3px solid #6B7A99;
+           background: #fff; border-radius: 3px; color: #1F2A44; }
+.cs-room .cs-time { font-weight: 600; margin-right: 2px; }
 .cs-grid tr.cs-pc td.cs-daycell { background: #EDE6D6; color: #5A4A2A; border-top: 3px solid #1F2A44; }
 .cs-grid tr.cs-pc td:not(.cs-daycell) { border-top: 3px solid #1F2A44; }
 /* weekday time bands: same time at the same height every day; dotted lines between bands */
@@ -152,6 +158,9 @@ body .cs-grid td.cs-daycell { background: #283044; color: #E8ECF3; }
 body .cs-grid td.cs-closed { background: repeating-linear-gradient(45deg,#232833,#232833 8px,#2B313D 8px,#2B313D 16px);
                              color: #A3AAB8; }
 body .cs-grid tr.cs-pc td, body .cs-grid tr.cs-pcb td { background: #26241C; }
+body .cs-grid tr.cs-rooms td { background: #1E2330; border-top-color: #8A93A8; }
+body .cs-grid tr.cs-rooms td.cs-daycell { background: #283044; color: #D6DDEB; }
+body .cs-room { background: #2A3142; color: #E3E8F2; border-left-color: #8A93A8; }
 body .cs-grid td.cs-b0, body .cs-grid td.cs-b1, body .cs-grid td.cs-b2 { border-color: #394155; }
 body .cs-grid tr.cs-pc td.cs-daycell { background: #343024; color: #EADFC4; border-top-color: #8A93A8; }
 body .cs-grid tr.cs-pc td:not(.cs-daycell) { border-top-color: #8A93A8; }
@@ -383,6 +392,7 @@ def court_grid_html(
     privates: list | None = None,
     courts: list | None = None,
     local_coaches: bool = False,
+    rooms: list | None = None,
 ) -> str:
     """Club layout: courts as rows, days as columns (always Sun–Sat),
     practices listed with their times in each box. `day_dates` is an ordered
@@ -390,7 +400,8 @@ def court_grid_html(
     shows the recurring weekly template. Weekend days not in `weekend_dates`
     are shown as not open. `open_slots` ({day: {slot: courts}}, from
     open_slot_map) adds an "Open" box for every free practice time.
-    `privates`: rows from privates.display_rows for this week."""
+    `privates`: rows from privates.display_rows for this week. `rooms` (Dec 21, 2026): conference room
+    reservations (rooms.reservations) for this week, shown in a row under the practice court; None for no row."""
     closures = closures or {}
     stripes = stripes or club_stripes(bookings.get("club", []))
     cols = list(day_dates) if day_dates else list(WEEK_ORDER)
@@ -515,8 +526,34 @@ def court_grid_html(
                 else:
                     out.append(f'<td class="cs-band cs-b{band}">{html_}</td>')
             out.append("</tr>")
+    if rooms is not None and day_dates:
+        out.append(_rooms_row(rooms, cols, day_dates, blocked))
     out.append("</tbody></table></div>")
     return "".join(out)
+
+
+def _rooms_row(rooms: list, cols: list, day_dates: dict, blocked: dict) -> str:
+    """Dec 21, 2026: the conference rooms under the practice court, each day's reservations in time order."""
+    from .rooms import SMALL
+    from .rooms import clock as rclock
+    from .rooms import span as rspan
+    cells = ['<tr class="cs-rooms"><td class="cs-daycell">Conference rooms</td>']
+    for wd in cols:
+        if wd in blocked:
+            if blocked[wd].startswith("Outside"):
+                cells.append("<td></td>")
+                continue
+        d = day_dates.get(wd)
+        here = sorted((r for r in rooms if r["date"] == d), key=lambda r: (r["start"], r["room"] != SMALL))
+        chips = "".join(
+            f'<div class="cs-room" title="{html.escape(r["room"])} conference room · {rclock(r["start"])}–'
+            f'{rclock(r["end"])}' + (f' · {html.escape(r["who"])}' if r["who"] else "")
+            + (f' · {html.escape(r["note"])}' if r["note"] else "") + '">'
+            f'<span class="cs-time">{rspan(r["start"], r["end"])}</span>'
+            f' <b>{html.escape(r["room"])}</b>' + (f' · {html.escape(r["who"])}' if r["who"] else "") + "</div>"
+            for r in here)
+        cells.append(f'<td class="cs-roomcell">{chips}</td>')
+    return "".join(cells) + "</tr>"
 
 
 # Weekday time bands in the court grid: JumpStart / 3:45, then 5:30, then 7:20.

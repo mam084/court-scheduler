@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import streamlit as st
 
+from scheduler import rooms as rm
 from scheduler.changes import diff, practices_of
 from scheduler.export import team_dates_excel, to_excel
 from scheduler.paper import paper_weeks_html
@@ -97,7 +98,9 @@ def render():
                                 result.weekend_dates,
                                 open_slots=open_slot_map(dd, cleaned) if show_open else None,
                                 privates=[p for p in week_privs if week_start(p["date"]) == ws],
-                                local_coaches=show_lc),
+                                local_coaches=show_lc,
+                                rooms=[r for r in rm.reservations(getattr(S.inp, "rooms", None))
+                                       if ws <= r["date"] <= we]),
                 unsafe_allow_html=True)
 
     # Printouts and downloads: any dates (the scheduled run this week is in, by default).
@@ -123,7 +126,8 @@ def render():
         d0.download_button("Printable weeks · paper style", type="primary", width="stretch",
                            data=lambda: (lambda r: paper_weeks_html(
                                r.assignments, start, end, closures, r.tournaments, title_, privs, r.practice_counts,
-                               show_lc, block_days=r.weekend_dates, locals_=progs, all_teams=_all_teams).encode())(_win()),
+                               show_lc, block_days=r.weekend_dates, locals_=progs, all_teams=_all_teams,
+                               rooms=rm.reservations(getattr(S.inp, "rooms", None))).encode())(_win()),
                            file_name=f"court_sheets_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html",
                            help="Like the sheets on the board: every timeslot on every court is a line, blank where "
                                 "it's open so privates and changes can be written in. Two landscape pages a week. "

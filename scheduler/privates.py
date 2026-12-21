@@ -160,6 +160,19 @@ def _conflicts(privs, assignments, closures) -> dict[int, list[tuple[str, str]]]
     return out
 
 
+# Dec 21, 2026: when nobody picks a court, a private goes on the first open one in this order: Court 2
+# first, then the practice court, then the middle courts from the least wanted up (the reverse of the
+# club's court ranks), keeping Courts 7 and 1 (the best ones) for last.
+ANY_COURT = 0
+AUTO_ORDER = [2, PRACTICE_COURT, 4, 5, 6, 3, 7, 1]
+
+
+def auto_court(free: list[int]) -> int:
+    """The court a private goes on when no court was picked: the first open one in AUTO_ORDER
+    (Court 2 if none is open, so the "taken" message says so)."""
+    return next((c for c in AUTO_ORDER if c in free), AUTO_ORDER[0])
+
+
 def free_courts(when: date, start: int, assignments: pd.DataFrame | None, privs: list[dict], courts) -> list[int]:
     """Courts with nothing booked for the hour starting at `start`."""
     taken = set()
