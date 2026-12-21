@@ -126,6 +126,48 @@ def already_on(tp: pd.DataFrame, d, slot: str, skip: tuple | None = None) -> str
     return None
 
 
+def coach_elsewhere(a: pd.DataFrame, team: str, d, slot: str, skip: tuple | None = None) -> list[str]:
+    """Dec 20, 2026: what this team's coaches (head or assistant) already have at d/slot with another team or
+    program, as ['Coach Ari: 14-Ari on Court 3']. A hand-placed practice can still go there (it's a warning,
+    not an error); a request carries it as a note so the scheduling admin sees it before approving."""
+    cleaned = S.cleaned
+    tm = next((t for t in (cleaned.teams if cleaned else []) if t.name == team), None)
+    if tm is None or a is None or not len(a):
+        return []
+    out = []
+    for r in a[(a["date"] == d) & (a["name"] != team)].itertuples():
+        if not slots_overlap(str(r.slot), slot) or (skip and (r.date, r.slot, r.name) == skip):
+            continue
+        on = [x.strip() for x in str(r.coach or "").split(";")]
+        for c in tm.staff:
+            if c in on:
+                what = f"{r.name} on Court {r.court}" if r.kind == "Practice" else f"{r.name} ({r.kind.lower()})"
+                line = f"{c}: {what}"
+                if line not in out:
+                    out.append(line)
+    return out
+
+
+def _elsewhere_note(a, team: str, d, slot: str) -> str:
+    """Shows a warning and returns a short note for the request ('' when the coaches are free then)."""
+    busy = coach_elsewhere(a, team, d, slot)
+    if not busy:
+        return ""
+    st.warning(f"Already coaching then: {'; '.join(busy)}. You can still ask: the scheduling admin will see this.")
+    return f"Note: coach already on another court then ({'; '.join(busy)})"
+
+
+def _busy_warn(a, team: str, d, slot: str):
+    """Admins (Dec 20, 2026): a heads-up, not a block, when the team's coach is already on something then."""
+    busy = coach_elsewhere(a, team, d, slot)
+    if busy:
+        st.warning(f"Already coaching then: {'; '.join(busy)}. It can still go here; it'll show in the warnings.")
+
+
+def _with(why: str, note: str) -> str:
+    return " · ".join(x for x in (why.strip(), note) if x)
+
+
 def _placed(d, slot: str, court, team: str, moving: tuple | None = None):
     """The court a hand-placed practice goes on. On published dates nobody else moves for it: it
     goes on the court picked if that's open (for 'Any', the best open court for its age: court_order), and stops with a
@@ -411,6 +453,7 @@ def render():
                         _tourney_warn(e_team, nd)
                         ns = time_pick("New time", nd, f"ed_ns_{pk}", old["slot"])
                         nc = court_pick(nd, ns, f"ed_nc_{pk}", e_team, (old["date"], old["slot"]))
+                        _busy_warn(a, e_team, nd, ns)
                         same = nd == old["date"] and ns == old["slot"]
                         same_court = same and (nc == "Any" or str(nc) == str(old["court"]))
                         if st.button("Move it", type="primary", width="stretch", disabled=same_court,
@@ -458,6 +501,7 @@ def render():
                         if dup:
                             st.error(f"{e_team} already practices then ({dup}). Pick another date or time.")
                         nc = court_pick(nd, ns, f"{rk}_nc", e_team, (od, old["slot"]), only_open=True)
+                        busy_note = _elsewhere_note(a, e_team, nd, ns)
                         why = st.text_input("Why (helps the admins decide)", key=f"{rk}_why",
                                             placeholder="e.g. gym conflict at school")
                         same = nd == od and ns == old["slot"] and (nc == "Any" or str(nc) == str(old["court"]))
@@ -476,7 +520,8 @@ def render():
                                                {"team": e_team, "action": "Add", "date": f"{nd:%m/%d/%Y}", "days": "",
                                                 "time": ns, "court": "" if nc == "Any" else str(nc),
                                                 "note": f"moved from {od:%a %-m/%-d} (request)"}],
-                                            "replace_pin": [e_team, od.isoformat(), old["slot"]]}, why)
+                                            "replace_pin": [e_team, od.isoformat(), old["slot"]]},
+                                           _with(why, busy_note))
                     else:
                         how = st.radio("Then", ["Make it up another day that week if possible", "No makeup needed"],
                                        key=f"{rk}_how")
@@ -498,6 +543,7 @@ def render():
                 if dup:
                     st.error(f"{e_team} already practices then ({dup}). Pick another date or time.")
                 xc = court_pick(ad, as_, f"rq_x_c_{e_team}", e_team, only_open=True)
+                busy_note = _elsewhere_note(a, e_team, ad, as_)
                 why = st.text_input("Why", key=f"rq_x_why_{e_team}",
                                     placeholder="e.g. extra practice before a tournament")
                 where = "" if xc in ("Any", None) else f", Court {xc}"
@@ -507,7 +553,7 @@ def render():
                     submit_request("extra", e_team, f"Extra practice for {e_team} on {ad:%a %b %-d} at {as_}{where}",
                                    {"rows": [{"team": e_team, "action": "Extra", "date": f"{ad:%m/%d/%Y}", "days": "",
                                               "time": as_, "court": "" if xc == "Any" else str(xc),
-                                              "note": "extra practice (request)"}]}, why)
+                                              "note": "extra practice (request)"}]}, _with(why, busy_note))
             elif mode == "Suggest a preference":
                 st.caption("Tell the scheduler what this team would rather have. It's weighed against every other "
                            "team's requests, so it's kept when it fits, not forced.")
@@ -569,6 +615,7 @@ def render():
                 if dup_a:
                     st.error(f"{e_team} already practices then ({dup_a}). Pick another date or time.")
                 ac = court_pick(ad, as_, "ed_ac", e_team)
+                _busy_warn(a, e_team, ad, as_)
                 how_add = st.radio("This practice is", [f"Extra (on top of the week's {e_per_week})",
                                                         "Instead of one of the week's practices"], key="ed_add_how",
                                    help="Extra: the team keeps its usual practices and gets this one too. "

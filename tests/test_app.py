@@ -2392,3 +2392,41 @@ def test_team_practices_upcoming_first_past_tucked_away(db, monkeypatch):
     past = at.dataframe[1].value
     assert len(past) and all(int(d.split()[2]) < 15 for d in past["Date"])
     assert int(past["Date"].iloc[0].split()[2]) >= int(past["Date"].iloc[-1].split()[2])   # most recent first
+
+
+def test_coach_asks_for_practice_while_on_another_court(db, monkeypatch):
+    """Dec 20, 2026: a coach asking for a practice when they're already on another court with their other
+    team gets a warning (not a block), the request carries a note for the admin, and approving it keeps
+    both practices instead of stopping the build."""
+    pid = _save(db, "Roles", 20, publish=True)
+    db.save_user("remy@sdvbc.org", "Remy", "Remy")
+    at, _ = _as(db, monkeypatch, "remy@sdvbc.org", pid=pid)
+    a = at.session_state["result"].assignments
+    pr = a[a["kind"] == "Practice"]
+    mine = pr[pr["name"] == "12-Remy"]
+    other = pr[(pr["name"] == "18 Black") & (pr["slot"] == "5:30") & pr["date"].map(lambda d: d.weekday() < 5)
+               & ~pr["date"].isin(set(mine["date"]))]
+    assert len(other)
+    day = other.iloc[0]["date"]
+    _go(at, "Edit practices")
+    at.selectbox(key="ed_team").set_value("12-Remy").run()
+    at.radio(key="ed_mode").set_value("Ask for an extra practice").run()
+    at.date_input(key="rq_x_d_12-Remy").set_value(day).run()
+    at.selectbox(key="rq_x_t_12-Remy").set_value("5:30").run()
+    assert any("Already coaching then" in w.value and "18 Black" in w.value for w in at.warning)
+    go = next(b for b in at.button if b.key == "rq_x_go_12-Remy")
+    assert not go.disabled
+    go.click().run()
+    assert not at.exception, at.exception
+    req = db.requests("pending")[0]
+    assert "already on another court" in req["note"] and "18 Black" in req["note"]
+    db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
+    at, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
+    _go(at, "Requests")
+    assert any("already on another court" in m.value for m in at.markdown)
+    next(b for b in at.button if b.key == f"rq_ok_{req['id']}").click().run()
+    assert not at.exception, at.exception
+    assert not any("can't all happen" in e.value for e in at.error)
+    a2 = at.session_state["result"].assignments
+    at_day = a2[(a2["date"] == day) & (a2["slot"] == "5:30")]
+    assert {"12-Remy", "18 Black"} <= set(at_day["name"])
