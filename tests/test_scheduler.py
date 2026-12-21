@@ -554,12 +554,30 @@ def test_manual_add_remove_cancel_and_usual_days():
     assert r.shortfalls[r.shortfalls["team"] == "16-C"].empty  # cancelled practice isn't flagged as missing
 
 
-def test_conflicting_manual_changes_explained():
-    teams = [{"team": "16 Black", "age": 16, "head_coach": "Ben"}, {"team": "17-Ben", "age": 17}]
+def test_coach_on_two_hand_placed_practices_is_a_warning_not_an_error():
+    """Dec 20, 2026: a coach booking their two teams on two courts at once by hand no longer stops the
+    build. Both practices stay; the warnings box lists it (two_places); the scheduler itself still never
+    adds another practice for that coach then."""
+    from scheduler.coach_load import two_places
+    teams = [{"team": "16 Black", "age": 16, "head_coach": "Ben"}, {"team": "17-Ben", "age": 17},
+             {"team": "15-Ben", "age": 15, "head_coach": "Ben"}]
     inp = _with_overrides(_inp(teams), [
         {"team": "16 Black", "action": "Add", "date": "11/10/2026", "time": "5:30"},
         {"team": "17-Ben", "action": "Add", "date": "11/10/2026", "time": "5:30"}])
-    with pytest.raises(ValueError, match="Ben would be coaching two teams at once"):
+    r = solve(inp, *NOV, time_limit_s=15)
+    pr = r.assignments[r.assignments["kind"] == "Practice"]
+    at = pr[(pr["date"] == date(2026, 11, 10)) & (pr["slot"] == "5:30")]
+    assert {"16 Black", "17-Ben"} <= set(at["name"]) and "15-Ben" not in set(at["name"])
+    assert at["court"].nunique() == len(at)                                   # two separate courts
+    assert any(x["coach"] == "Ben" and x["date"] == date(2026, 11, 10) for x in two_places(r.assignments))
+
+
+def test_conflicting_manual_changes_explained():
+    teams = [{"team": "16 Black", "age": 16, "head_coach": "Ann"}, {"team": "17-Ben", "age": 17}]
+    inp = _with_overrides(_inp(teams), [
+        {"team": "16 Black", "action": "Add", "date": "11/10/2026", "time": "5:30", "court": "3"},
+        {"team": "17-Ben", "action": "Add", "date": "11/10/2026", "time": "5:30", "court": "3"}])
+    with pytest.raises(ValueError, match="two practices placed on the same court"):
         solve(inp, *NOV, time_limit_s=10)
 
 

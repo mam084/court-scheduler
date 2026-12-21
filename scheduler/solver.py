@@ -8,7 +8,9 @@ Hard rules (never broken)
   - On-site locals block their courts; closures block whole days.
   - No more teams than open courts in any timeslot.
   - A head coach is never in two places at once (two teams, or a team + a
-    local they work). Assistants can be, at a cost.
+    local they work). Assistants can be, at a cost. Exception (Dec 20, 2026): practices
+    placed by hand (or published ones kept in place) can put a coach on two teams at once;
+    that's a warning, not an error that stops the build.
   - 'No' availability rows for a team or its head coach.
   - Age rules: only 14s & under at 3:45; 14s & under never at 7:20 / 7 PM.
   - No practices before a team's season start date.
@@ -378,9 +380,9 @@ def solve(
         cs = [c for _, c in lst if c is not None]
         if len(cs) != len(set(cs)):
             problems.append(f"{d:%a %-m/%-d} at {s}: two practices placed on the same court")
-        heads = [h for t, _ in lst for h in teams[t].heads]
-        for h in {h for h in heads if heads.count(h) > 1}:
-            problems.append(f"{d:%a %-m/%-d} at {s}: {h} would be coaching two teams at once")
+        # Dec 20, 2026: a head coach on two hand-placed practices at once no longer stops the build
+        # (a coach booked their two teams on two courts on purpose); the warnings box lists it instead
+        # (coach_load.two_places).
     # Extras ("Extra" overrides) sit on top of the team's weekly number, so a
     # coach can add a 3rd practice without losing one of the usual two.
     extra_keys = {(idx[pn.team], pn.day, pn.slot) for pn in data.pins if pn.extra}
@@ -631,8 +633,12 @@ def solve(
                 H = [y[t, d, s] for t in heads_of[c] if (t, d, s) in y]
                 A = [y[t, d, s] for t in asst_of[c] if (t, d, s) in y]
                 busy = 1 if c in coach_tourn[d, s] else 0  # a program: see "locals_sub"
-                if len(H) > 1:
-                    m.AddAtMostOne(H)  # head coach: never two teams at once
+                held = sum(1 for t in heads_of[c] if (t, d, s) in pinned)
+                H_free = [y[t, d, s] for t in heads_of[c] if (t, d, s) in y and (t, d, s) not in pinned]
+                if held and H_free:
+                    m.Add(sum(H_free) == 0)  # already on a hand-placed practice: nothing else then
+                elif not held and len(H_free) > 1:
+                    m.AddAtMostOne(H_free)  # head coach: never two teams at once (the scheduler's own choices)
                 if A and (len(H) + len(A) + busy) > 1:
                     ov = m.NewIntVar(0, len(A), f"ov_{c}_{d}_{s}")
                     m.Add(ov >= sum(H) + sum(A) + busy - 1)
@@ -1753,7 +1759,10 @@ def _restore_pins(restore, pinned, teams, idx, data, start, end, slots_on, court
             drop(name, d, s, f"the team already has {per_week[t, week_start(d)]} practices placed that week")
         elif count[d, s] >= len(courts_on(d, s)):
             drop(name, d, s, "every court is taken then")
-        elif busy := sorted(set(team.heads) & (heads_at[d, s] | coach_busy[d, s])):
+        elif busy := sorted(set(team.heads) & coach_busy[d, s]):
+            # Dec 20, 2026: a head coach on another practice placed then (by hand or kept from the
+            # version) no longer drops this one: both stay, and the warnings box
+            # lists it (coach_load.two_places)
             drop(name, d, s, f"{' and '.join(busy)} is coaching something else then")
         else:
             if c is not None and (c not in courts_on(d, s) or c in taken[d, s]):
