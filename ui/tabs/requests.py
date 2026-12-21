@@ -218,12 +218,20 @@ def _review_private(req: dict) -> tuple[bool, dict]:
         others = [x for x in others if x["row"] != now["row"]]
         st.caption(f"Now: {pv.describe(now)} → asked for: {pv.describe(p)}")
     free = pv.free_courts(d, p["start"], a_day, others, ALL_COURTS)
-    if p["court"] not in free and free:
-        st.warning(f"{court_name(p['court'])} is taken then.")
-        p["court"] = st.selectbox("Put it on", free, format_func=court_name, key=f"rq_pv_court_{rid}",
-                                  help="Only courts open then are listed.")
-        row["court"] = court_short(p["court"])
-        req = dict(req, detail=dict(req["detail"], private=row))
+    asked = p["court"]
+    if free:
+        # Dec 21, 2026: the court can always be changed here before approving (not only when the asked-for
+        # one is taken), so "moved to Court 2" happens in one step; the coach's email says where it went.
+        if asked not in free:
+            st.warning(f"{court_name(asked)} is taken then. Pick an open court below.")
+        default = asked if asked in free else pv.auto_court(free)
+        p["court"] = st.selectbox("Court", free, index=free.index(default), key=f"rq_pv_court_{rid}",
+                                  format_func=lambda c: court_name(c) + (" (asked for)" if c == asked else ""),
+                                  help="Only courts open then are listed. Change it here, then Approve.")
+        if p["court"] != asked:
+            row["court"] = court_short(p["court"])
+            req = dict(req, summary=str(req["summary"]).replace(court_name(asked), court_name(p["court"])),
+                       detail=dict(req["detail"], private=row, court_moved=[court_name(asked), court_name(p["court"])]))
     clash = pv.conflicts(others + [dict(p, row=-1)], a_day, S.closures).get(-1, [])
     taken = pv.court_conflicts(others + [dict(p, row=-1)], a_day).get(-1, [])
     clash = [c for c in clash if c not in taken]
@@ -265,9 +273,15 @@ def _pending_card(r: dict, me_email: str):
         c1, c2, c3, c4 = st.columns([3, 1, 1, 1], vertical_alignment="bottom")
         note_ = c1.text_input("Note to the coach (optional)", key=f"rq_note_{r['id']}",
                               placeholder="e.g. moved to Court 5 instead")
+        moved = (r_go.get("detail") or {}).get("court_moved")
+        if moved:
+            st.caption(f"Goes on **{moved[1]}** instead of {moved[0]}. The coach's email will say so.")
         if c2.button("Approve", type="primary", key=f"rq_ok_{r['id']}", width="stretch",
                      disabled=own or not ok_):
-            approve(r_go, note_.strip())
+            note_ = note_.strip()
+            if moved and moved[1].lower() not in note_.lower():  # Dec 21, 2026: say where it went
+                note_ = (f"Moved to {moved[1]} (you asked for {moved[0]})." + (" " + note_ if note_ else ""))
+            approve(r_go, note_)
         if c3.button("Decline", key=f"rq_no_{r['id']}", width="stretch", disabled=own):
             st.session_state.flash = decided(r, "denied", note_.strip())
             st.rerun()

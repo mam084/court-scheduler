@@ -39,3 +39,14 @@ def test_bad_rows_skipped_and_saved_with_the_club():
     inp = ScheduleInput.from_records({"Rooms": df.to_dict(orient="records")})
     assert len(inp.rooms) == 3
     assert ScheduleInput.from_records({}).rooms.empty     # schedules saved before Rooms existed
+
+
+def test_private_auto_court_court_2_first_1_and_7_last():
+    """Dec 21, 2026: a private with no court picked goes on Court 2 first; Courts 7 and 1 are last."""
+    from scheduler import privates as pv
+    from scheduler.config import PRACTICE_COURT
+    assert pv.auto_court([1, 2, 3, 4, 5, 6, 7, PRACTICE_COURT]) == 2
+    assert pv.auto_court([1, 3, 7, PRACTICE_COURT]) == PRACTICE_COURT
+    assert pv.auto_court([1, 3, 7]) == 3
+    assert pv.auto_court([1, 7]) == 7 and pv.auto_court([1]) == 1
+    assert pv.auto_court([]) == 2          # nothing open: Court 2, and the form says it's taken

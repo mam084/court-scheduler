@@ -66,9 +66,15 @@ def render():
                               help="Player private (the default): one or more players. Team private: for one of "
                                    "the club's teams. Coach's personal reps: the coach's own training.")
             p_team_private = p_kind == pv.TEAM
-            court_opts = [PRACTICE_COURT] + [c for c in COURTS]
-            p_court = c2.selectbox("Court", court_opts, key="pv_court",
-                                   format_func=lambda c: court_name(c) + ("" if c in free else " (taken)"))
+            # Dec 21, 2026: "Any open court" (the default) puts it on Court 2 first, keeping Courts 1 and 7 free
+            court_opts = [pv.ANY_COURT, PRACTICE_COURT] + [c for c in COURTS]
+            p_pick = c2.selectbox("Court", court_opts, key="pv_court",
+                                  format_func=lambda c: (f"Any open court ({court_name(pv.auto_court(free))})"
+                                                         if c == pv.ANY_COURT
+                                                         else court_name(c) + ("" if c in free else " (taken)")),
+                                  help="Any open court: Court 2 first, then the practice court and the middle "
+                                       "courts; Courts 7 and 1 last.")
+            p_court = pv.auto_court(free) if p_pick == pv.ANY_COURT else p_pick
             my_teams = [t.name for t in cleaned.teams if p_coach in t.staff] if cleaned and p_coach else []
             all_teams = [t.name for t in cleaned.teams] if cleaned else []
             if p_team_private:

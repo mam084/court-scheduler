@@ -26,6 +26,14 @@ def clock(minutes: int) -> str:
     return f"{(h - 1) % 12 + 1}:{m:02d} {'AM' if h < 12 else 'PM'}"
 
 
+def span(start: int, end: int) -> str:
+    """'6–7:15 PM', '11 AM–1 PM': short, with AM/PM once when both ends share it."""
+    a, b = clock(start).replace(":00", ""), clock(end).replace(":00", "")
+    if a[-2:] == b[-2:]:
+        a = a[:-3]
+    return f"{a}–{b}"
+
+
 def length(minutes: int) -> str:
     """A length as '1 hr 30 min', '45 min', '2 hr'."""
     h, m = divmod(int(minutes), 60)

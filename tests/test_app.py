@@ -1,6 +1,6 @@
 """App-level tests (Streamlit's AppTest) against a throwaway database."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import pytest
@@ -371,7 +371,9 @@ def test_book_a_private_and_it_saves(db):
     assert not at.exception
     pr = at.session_state["inp"].privates
     assert len(pr) == 1 and pr.iloc[0]["coach"] == coach and pr.iloc[0]["type"] == "Team"
-    assert pr.iloc[0]["court"] == "P" and pr.iloc[0]["time"] == "4:00 PM"
+    assert pr.iloc[0]["time"] == "4:00 PM"
+    # Dec 21, 2026: no court picked: the first open one, Court 2 first and Courts 7 and 1 last
+    assert pr.iloc[0]["court"] not in ("1", "7")
     assert len(db.get(pid)["payload"]["inputs"]["Privates"]) == 1
     assert any("privates" in d.label.lower() for d in at.get("download_button"))
 
@@ -383,9 +385,11 @@ def test_private_cant_be_double_booked(db):
     _go(at, "Privates")
     coaches = at.selectbox(key="pv_coach").options
     at.selectbox(key="pv_coach").set_value(coaches[0]).run()
+    at.selectbox(key="pv_court").set_value(8).run()
     next(b for b in at.button if b.label == "Book private").click().run()
     assert len(at.session_state["inp"].privates) == 1
     at.selectbox(key="pv_coach").set_value(coaches[1]).run()
+    at.selectbox(key="pv_court").set_value(8).run()
     btn = next(b for b in at.button if b.label == "Book private")
     assert btn.disabled and any("taken then" in e.value for e in at.error)
     for c in range(1, 8):  # a court that's open then takes it
@@ -2471,3 +2475,48 @@ def test_coach_asks_for_practice_while_on_another_court(db, monkeypatch):
     a2 = at.session_state["result"].assignments
     at_day = a2[(a2["date"] == day) & (a2["slot"] == "5:30")]
     assert {"12-Remy", "18 Black"} <= set(at_day["name"])
+
+
+def test_admin_moves_private_request_to_another_court_when_approving(db, monkeypatch):
+    """Dec 21, 2026: the scheduling admin can put a private request on another open court right on the
+    Requests tab; approving books it there, and the coach's note says where it went."""
+    pid = _save(db, "Club", 41)
+    head, _ = _head_of_first_team(db, pid)
+    db.save_user("coach@sdvbc.org", "Coach", head)
+    db.save_user("a@sdvbc.org", "A", "", False, True)
+    rid = db.add_request("coach@sdvbc.org", "Coach", "private", "", "",
+                         f"Player private for {head}: Fri Nov 20 2:45 PM, Practice court",
+                         {"private": {"coach": head, "date": "11/20/2026", "time": "2:45 PM", "court": "P",
+                                      "type": "player", "team": "", "player": "", "note": ""}})
+    at, _ = _as(db, monkeypatch, "a@sdvbc.org", pid=pid)
+    _go(at, "Requests")
+    pick = at.selectbox(key=f"rq_pv_court_{rid}")
+    assert pick.value == 8                                     # what the coach asked for
+    label = next(o for o in pick.options if o.startswith("Court "))      # options read "Court 3"
+    other = int(label.split()[1])
+    pick.set_value(other).run()
+    assert any("instead of Practice court" in c.value for c in at.caption)
+    at.button(key=f"rq_ok_{rid}").click().run()
+    assert not at.exception, at.exception
+    req = db.get_request(rid)
+    assert req["status"] == "approved"
+    assert f"Moved to Court {other} " in (req["decision_note"] or "")
+    assert str(_saved_privates(db).iloc[-1]["court"]) == str(other)
+
+
+def test_conference_rooms_on_court_view_and_paper_sheets():
+    """Dec 21, 2026: room reservations show in a row under the practice court on the court view, and on
+    the paper sheets' second page only in weeks that have some."""
+    import pandas as pd
+    from scheduler import rooms as rm
+    from scheduler.paper import paper_weeks_html
+    from scheduler.views import court_grid_html, week_dates
+    res = rm.reservations(pd.DataFrame([rm.row(rm.BIG, date(2026, 11, 18), 18 * 60, 19 * 60 + 15, "Remy")]))
+    empty = pd.DataFrame(columns=["date", "day", "court", "slot", "kind", "name", "club", "age", "coach", "head"])
+    ws = date(2026, 11, 15)
+    dd = week_dates(ws, ws, ws + timedelta(days=6), [])
+    html_ = court_grid_html(empty, dd, rooms=res)
+    assert "Conference rooms" in html_ and "6–7:15 PM" in html_ and "Remy" in html_
+    assert "Conference rooms" not in court_grid_html(empty, dd)            # (request previews: no row)
+    paper = paper_weeks_html(empty, date(2026, 11, 15), date(2026, 11, 28), rooms=res)
+    assert paper.count('class="rooms"') == 1 and "6-7:15 <b>Big</b> · Remy" in paper   # the week of Nov 15 only
