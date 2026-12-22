@@ -32,6 +32,7 @@ from .storage import MAIN_ID, Store, all_periods, read_period
 
 SETTING = "gcal_autosync"        # {"on": bool, "extras": bool}
 LAST = "gcal_autosync_last"      # the last run: when, what, how it went
+EVENING = "gcal_autosync_evening"  # when the evening job (GitHub) last reached the schedule (Dec 21, 2026)
 FROM = "gcal_autosync_from"      # 'YYYY-MM-DD': dates before this are never sent (or removed)
 EVENING_HOUR = 17                # the daily run: 5 PM Pacific
 
@@ -265,6 +266,16 @@ def secrets_from_env() -> dict:
     return out
 
 
+def evening_seen(store: Store) -> datetime | None:
+    """When the evening job last reached the schedule (whether or not it was due). None: never, which
+    usually means its GitHub secrets aren't set (docs/SETUP_AUTOSYNC.md)."""
+    v = store.get_setting(EVENING)
+    try:
+        return datetime.fromisoformat(v) if v else None
+    except ValueError:
+        return None
+
+
 def evening_due(store: Store, now: datetime | None = None) -> bool:
     """The scheduled job fires at 4 and 5 PM Pacific (GitHub runs on UTC, which shifts with daylight
     saving); it syncs once a day, at or after 5 PM."""
@@ -285,6 +296,7 @@ def main(argv: list[str]) -> int:
         print("::warning::DATABASE_URL isn't set, so nothing ran. See docs/SETUP_AUTOSYNC.md.")
         return 0
     store = Store(url)
+    store.set_setting(EVENING, datetime.now(UTC).isoformat())  # it got this far: the job is set up
     manual = "--now" in argv
     if not manual and not evening_due(store):
         print("Not due (before 5 PM Pacific, or already ran today).")
