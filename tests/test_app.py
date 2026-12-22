@@ -2505,8 +2505,8 @@ def test_admin_moves_private_request_to_another_court_when_approving(db, monkeyp
 
 
 def test_conference_rooms_on_court_view_and_paper_sheets():
-    """Dec 21, 2026: room reservations show in a row under the practice court on the court view, and on
-    the paper sheets' second page only in weeks that have some."""
+    """Dec 21, 2026: room reservations show in a row under the practice court on the court view.
+    Dec 22, 2026: not on the paper sheets any more."""
     import pandas as pd
     from scheduler import rooms as rm
     from scheduler.paper import paper_weeks_html
@@ -2518,8 +2518,8 @@ def test_conference_rooms_on_court_view_and_paper_sheets():
     html_ = court_grid_html(empty, dd, rooms=res)
     assert "Conference rooms" in html_ and "6–7:15 PM" in html_ and "Remy" in html_
     assert "Conference rooms" not in court_grid_html(empty, dd)            # (request previews: no row)
-    paper = paper_weeks_html(empty, date(2026, 11, 15), date(2026, 11, 28), rooms=res)
-    assert paper.count('class="rooms"') == 1 and "6-7:15 <b>Big</b> · Remy" in paper   # the week of Nov 15 only
+    paper = paper_weeks_html(empty, date(2026, 11, 15), date(2026, 11, 28))
+    assert 'class="rooms"' not in paper and "Remy" not in paper
 
 
 def test_hand_move_on_published_dates_updates_google_calendar(db, monkeypatch):
@@ -2574,3 +2574,28 @@ def test_hand_move_on_published_dates_updates_google_calendar(db, monkeypatch):
     assert f"{d}T{hhmm[new_slot]}" in cal                    # the new time is on
     assert f"{d}T{hhmm[old_slot]}" not in cal                # and the old one is off
     assert sys.modules["scheduler.autosync"].last_run(db)["teams"] == [team]
+
+
+def test_download_buttons_dont_read_the_session_later():
+    """Dec 22, 2026: a download's data is made after the page run, where the session can't be read; the
+    paper print broke when its data read the conference rooms from the session then. No download's data
+    should touch S. or st.session_state."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "ui"
+    bad = []
+    for f in root.rglob("*.py"):
+        src = f.read_text()
+        for m in re.finditer(r"download_button\(", src):
+            depth, i = 0, m.end() - 1
+            while True:  # the call's own text, up to its closing parenthesis
+                ch = src[i]
+                depth += ch == "("
+                depth -= ch == ")"
+                i += 1
+                if depth == 0:
+                    break
+            call = src[m.start():i]
+            if "lambda" in call and re.search(r"lambda[^:]*:.*?(\bS\.|st\.session_state)", call, re.S):
+                bad.append(f"{f.name}: {call[:80]}")
+    assert not bad, bad

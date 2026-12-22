@@ -99,10 +99,6 @@ td.off { background: repeating-linear-gradient(45deg,#f4f4f4,#f4f4f4 6px,#e8e8e8
          text-align: center; vertical-align: middle; font-style: italic; font-size: 11px; }
 td.out { background: #f3f3f3; }
 .pp tr.pc td { border-top: 2px solid #222; }
-/* Dec 21, 2026: conference rooms, a short row under the practice court (only weeks that have some) */
-.pp tr.rooms td { border-top: 2px solid #222; padding: 1px 4px; font-size: 12px; line-height: 15px; }
-.pp tr.rooms td.ct { font-size: 11px; letter-spacing: .3px; }
-.pp tr.rooms .rm b { font-weight: 600; }
 .foot td { border: none !important; font-size: 11px; text-align: center; padding-top: 3px; color: #333; }
 .foot td b { font-size: 13px; }
 @page { size: landscape; margin: 0.35in; }
@@ -602,24 +598,6 @@ def _head(d: date, start: date, end: date, closures: dict, tourns: list, wd: str
 SHOW_COUNTS = False
 
 
-def _rooms_row(res: list, days: list[date]) -> str:
-    """Dec 21, 2026: conference room reservations, one short line each ("6-7:15 Big · Remy"), in a row
-    under the practice court. Only printed for a week that has some, so it costs no space otherwise."""
-    from .rooms import SMALL
-    from .rooms import clock as rclock
-
-    def short(m: int) -> str:
-        return rclock(m).replace(":00", "").replace(" AM", "a").replace(" PM", "")
-
-    cells = []
-    for d in days:
-        here = sorted((r for r in res if r["date"] == d), key=lambda r: (r["start"], r["room"] != SMALL))
-        cells.append("<td>" + "".join(
-            f'<div class="rm">{short(r["start"])}-{short(r["end"])} <b>{html.escape(r["room"])}</b>'
-            + (f' · {html.escape(r["who"])}' if r["who"] else "") + "</div>" for r in here) + "</td>")
-    return f'<tr class="rooms"><td class="ct">ROOMS</td>{"".join(cells)}</tr>'
-
-
 def _footer(book: pd.DataFrame, days: list[date], start: date, end: date, need: int | None,
             block_days: set | frozenset = frozenset()) -> str:
     """Team practices per day (and per weekday time), the week's total vs. what teams need."""
@@ -644,12 +622,11 @@ def _footer(book: pd.DataFrame, days: list[date], start: date, end: date, need: 
 def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures: dict | None = None,
                      tournaments: list | None = None, title: str = "Court schedule", privates: list | None = None,
                      practice_counts: pd.DataFrame | None = None, local_coaches: bool = False,
-                     block_days=None, locals_=None, all_teams=None, rooms: list | None = None) -> str:
+                     block_days=None, locals_=None, all_teams=None) -> str:
     """Every week in the paper layout, ready to print (two landscape pages a week).
     block_days: weekdays run in 2-hour blocks (a school break). locals_: the locals programs, so each
     one's sessions get their circled numbers and LAST (program_marks), and local tournaments their
-    number in the program (tournament_marks). rooms (Dec 21, 2026): conference room reservations
-    (rooms.reservations); a week with any gets a short row under the practice court on its second page."""
+    number in the program (tournament_marks)."""
     last = last_sessions(locals_)
     _ALL_TEAMS[:] = list(all_teams or [])  # (name, club, age): which teams go to a big tournament
     only = tournament_marks(tournaments, locals_)
@@ -720,9 +697,6 @@ def paper_weeks_html(assignments: pd.DataFrame, start: date, end: date, closures
                         cells.append(f'<td class="box {kind}">'
                                      f'{_box(d, c, book, tourns, pv, local_coaches, block_days, last, only)}</td>')
                 rows.append(f'<tr{cls}><td class="ct">{cname}</td>{"".join(cells)}</tr>')
-            wk_rooms = [r for r in (rooms or []) if r["date"] in days and start <= r["date"] <= end]
-            if i == len(HALVES) - 1 and wk_rooms:
-                rows.append(_rooms_row(wk_rooms, days))
             if SHOW_COUNTS and i == len(HALVES) - 1:
                 rows.append(_footer(book, days, start, end, need_by_week.get(ws), block_days))
             rows.append("</tbody></table>")
