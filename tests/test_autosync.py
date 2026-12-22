@@ -161,3 +161,15 @@ def test_removing_the_apps_events_off_some_dates(store, dated):
     gcal.apply(p, dated)
     assert [d for d in _days(dated) if s <= d <= e] == [date(2026, 11, 3)]   # only the hand-made one is left
     assert any(d > e for d in _days(dated))
+
+
+def test_evening_job_leaves_a_mark_even_when_not_due(tmp_path, monkeypatch):
+    """Dec 21, 2026: the evening job notes that it reached the schedule, so the app can warn when it never
+    does (it ran for weeks without its DATABASE_URL secret)."""
+    url = f"sqlite:///{tmp_path / 'e.db'}"
+    store = Store(url)
+    assert autosync.evening_seen(store) is None
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setattr(autosync, "evening_due", lambda store, now=None: False)
+    assert autosync.main([]) == 0
+    assert autosync.evening_seen(Store(url)) is not None

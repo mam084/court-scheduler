@@ -2520,3 +2520,57 @@ def test_conference_rooms_on_court_view_and_paper_sheets():
     assert "Conference rooms" not in court_grid_html(empty, dd)            # (request previews: no row)
     paper = paper_weeks_html(empty, date(2026, 11, 15), date(2026, 11, 28), rooms=res)
     assert paper.count('class="rooms"') == 1 and "6-7:15 <b>Big</b> · Remy" in paper   # the week of Nov 15 only
+
+
+def test_hand_move_on_published_dates_updates_google_calendar(db, monkeypatch):
+    """Dec 21, 2026: a practice moved by hand on published dates used to wait for the evening update (and
+    a push that only adds what's missing left the old time on the calendar). Now the save updates that
+    team's calendars right away: the new time goes on and the old one comes off."""
+    from streamlit.testing.v1 import AppTest
+
+    from scheduler import autosync
+    from scheduler.storage import MAIN_ID, read_payload
+    from tests.test_gcal import FakeGoogle
+    g = FakeGoogle()
+    monkeypatch.setattr(autosync, "client_for", lambda store, secrets: g)
+    pid = _save(db, "Cal", 5, publish=True)
+    rec = db.get(MAIN_ID)
+    inp, s_, e_, settings, res = read_payload(rec["payload"])
+    teams = sorted(set(res.assignments.loc[res.assignments["kind"] == "Practice", "name"]))
+    clubs = sorted(set(inp.teams["club"]))
+    inp.calendars = pd.DataFrame([{"kind": "Team", "name": t, "calendar_id": f"team-{t}"} for t in teams]
+                                 + [{"kind": "Club", "name": c, "calendar_id": f"club-{c}"} for c in clubs])
+    db.save(MAIN_ID, "Cal", make_payload(inp, s_, e_, settings, res, rec["payload"]["published"]))
+    autosync.save_settings(db, True, False)
+    autosync.sync(db, {})                                      # the calendars as published
+
+    at = AppTest.from_file("../app.py", default_timeout=180)
+    at.query_params["project"] = pid
+    at.run()
+    import sys  # the app loads its modules fresh on its first run: point that copy at the fake Google too
+    import importlib
+    monkeypatch.setattr(importlib.import_module("scheduler.autosync"), "client_for", lambda store, secrets: g)
+    _go(at, "Edit practices")
+    team = at.selectbox(key="ed_team").value
+    at.radio(key="ed_mode").set_value("Move a practice").run()
+    a = at.session_state["result"].assignments
+    pr_ = a[(a["kind"] == "Practice") & (a["name"] == team)].sort_values("date")
+    first = pr_[pr_["date"].map(lambda x: x.weekday()) < 5].iloc[0]
+    d, old_slot = first["date"], first["slot"]
+    pk = f"{team}_{d}_{old_slot}"
+    pick = at.selectbox(key=f"ed_pick_{team}")
+    pick.set_value(next(o for o in pick.options
+                        if f"{d:%a %b %-d}" in o and o.split(" · ")[1].startswith(old_slot))).run()
+    new_slot = next(s for s in ("5:30", "7:20", "3:45") if s != old_slot)
+    at.selectbox(key=f"ed_ns_{pk}").set_value(new_slot).run()
+    next(b for b in at.button if b.label == "Move it").click().run()
+    assert not at.exception, at.exception
+    at.run()  # (the save and the calendar update follow the move)
+
+    def starts(cid):
+        return {e["start"]["dateTime"][:16] for e in g.cals.get(cid, {}).values()}
+    hhmm = {"3:45": "15:45", "5:30": "17:30", "7:20": "19:20"}
+    cal = starts(f"team-{team}")
+    assert f"{d}T{hhmm[new_slot]}" in cal                    # the new time is on
+    assert f"{d}T{hhmm[old_slot]}" not in cal                # and the old one is off
+    assert sys.modules["scheduler.autosync"].last_run(db)["teams"] == [team]

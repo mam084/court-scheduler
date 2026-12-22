@@ -593,6 +593,15 @@ def _automatic(client):
             st.session_state.flash = ("Google Calendar updates now start " + f"{new_first:%a %b %-d}."
                                       if new_first else "Google Calendar updates send every published date again.")
             st.rerun()
+        # Dec 21, 2026: say so when the evening update isn't running (it went unnoticed for weeks: its
+        # GitHub secrets weren't set, so every run stopped before reaching the schedule)
+        seen = autosync.evening_seen(store)
+        if opts["on"] and (seen is None or pd.Timestamp(seen) < pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=2)):
+            st.warning("The evening update isn't running" + (
+                f" (last reached the schedule {pd.Timestamp(seen).tz_convert('America/Los_Angeles'):%a %b %-d})"
+                if seen else "") + ". Changes still go to Google Calendar right away when they're saved, but the "
+                "nightly catch-up doesn't happen. Its GitHub secrets need setting up: see docs/SETUP_AUTOSYNC.md "
+                "(DATABASE_URL is the one missing).")
         last = autosync.last_run(store)
         if last:
             when = pd.Timestamp(last["at"]).tz_convert("America/Los_Angeles").strftime("%a %b %-d, %-I:%M %p")

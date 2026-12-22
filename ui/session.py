@@ -340,7 +340,50 @@ def autosave():
             from ui.common import report
             report("Saving the schedule", e)
     _private_after_save(_sig)
+    _calendar_teams_changed(_sig)
     _calendar_after_approval(_sig)
+
+
+def _published_practices() -> tuple[str, dict, str] | None:
+    """(the dates being worked on, {team: {(date, slot, court)}} for practices on them when they're
+    published, the practice-hours table as text); None when there's nothing built."""
+    from collections import defaultdict
+
+    from ui.dates import active_key
+    r = st.session_state.get("result")
+    if r is None or not getattr(r, "ok", False) or not len(r.assignments):
+        return None
+    out: dict = defaultdict(set)
+    if st.session_state.get("published"):
+        a = r.assignments
+        a = a[(a["kind"] == "Practice") & (a["date"] >= st.session_state.range_start)
+              & (a["date"] <= st.session_state.range_end)]
+        for t, d, sl, c in zip(a["name"], a["date"], a["slot"], a["court"].astype(str)):
+            out[t].add((d, sl, c))
+    hours = getattr(S.inp, "hours", None)
+    hrs = hours.to_csv(index=False) if isinstance(hours, pd.DataFrame) else ""
+    return active_key(), dict(out), hrs
+
+
+def _calendar_teams_changed(sig):
+    """Dec 21, 2026: any saved change to practices on published dates (a hand move, add or removal, an
+    approved request, a practice's own hours) updates the changed teams' Google Calendars right away, like
+    an approval does, instead of waiting for the evening update. Only after a save that went through."""
+    if (not S.CAN or st.session_state.get("save_conflict") or sig != st.session_state.get("_save_sig")
+            or st.session_state.get("_cal_snap_sig") == sig):
+        return  # not saved (yet), or nothing changed since the last look
+    st.session_state._cal_snap_sig = sig
+    now = _published_practices()
+    before = st.session_state.get("_cal_snap")
+    st.session_state._cal_snap = now
+    if now is None or before is None or before[0] != now[0]:
+        return  # first look at these dates (just opened, or switched dates): nothing to compare with
+    old, new = before[1], now[1]
+    changed = {t for t in set(old) | set(new) if old.get(t, set()) != new.get(t, set())}
+    if before[2] != now[2]:  # practice hours changed: every team with practices on these dates
+        changed |= set(new)
+    if changed:
+        st.session_state.setdefault("cal_sync_teams", set()).update(changed)
 
 
 def _private_after_save(sig):
@@ -358,7 +401,8 @@ def _private_after_save(sig):
 
 
 def _calendar_after_approval(sig):
-    """An approved request is saved: update its teams' Google Calendars (when automatic updates are on).
+    """An approved request, or any change to practices on published dates (_calendar_teams_changed), is
+    saved: update those teams' Google Calendars (when automatic updates are on).
     Only published dates are ever sent, so a request on unpublished dates changes nothing there."""
     teams = st.session_state.get("cal_sync_teams")
     if not teams or not S.CAN or st.session_state.get("save_conflict") or sig != st.session_state.get("_save_sig"):
