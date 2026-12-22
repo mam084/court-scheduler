@@ -106,8 +106,9 @@ def render():
                 st.rerun()
             except Exception as e:  # noqa: BLE001
                 st.error(f"Couldn't read that file: {e}")
-        st.download_button("Download blank template", lambda: blank_template(st.session_state.range_start,
-                                                                             st.session_state.range_end),
+        # (dates read now: a download's data is made after the page run, where the session can't be read)
+        _rs, _re = st.session_state.range_start, st.session_state.range_end
+        st.download_button("Download blank template", lambda: blank_template(_rs, _re),
                            "court_scheduler_template.xlsx",
                            help="Sheets: Teams, Availability, Wishlist, Locals, Weekends, Closures, "
                                 "Tournaments. Example rows show the format.")

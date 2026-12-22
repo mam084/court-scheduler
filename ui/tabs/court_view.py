@@ -126,8 +126,8 @@ def render():
         d0.download_button("Printable weeks · paper style", type="primary", width="stretch",
                            data=lambda: (lambda r: paper_weeks_html(
                                r.assignments, start, end, closures, r.tournaments, title_, privs, r.practice_counts,
-                               show_lc, block_days=r.weekend_dates, locals_=progs, all_teams=_all_teams,
-                               rooms=rm.reservations(getattr(S.inp, "rooms", None))).encode())(_win()),
+                               show_lc, block_days=r.weekend_dates, locals_=progs,
+                               all_teams=_all_teams).encode())(_win()),
                            file_name=f"court_sheets_{start:%Y%m%d}-{end:%Y%m%d}.html", mime="text/html",
                            help="Like the sheets on the board: every timeslot on every court is a line, blank where "
                                 "it's open so privates and changes can be written in. Two landscape pages a week. "
