@@ -1009,6 +1009,58 @@ def test_coach_asks_to_change_and_cancel_privates(db, monkeypatch):
     assert len(at2.session_state["inp"].privates.dropna(how="all")) == 0
 
 
+def test_coach_cancelling_a_past_private_needs_approval_after_24_hours(db, monkeypatch):
+    """Dec 31, 2026: the private is Nov 10, 4:00-5:00 PM. Until Nov 11 5:00 PM the coach takes it off
+    themselves; after that it's a request."""
+    from scheduler.storage import read_payload
+
+    def booked():
+        return len(read_payload(db.get(pid)["payload"])[0].privates.dropna(how="all"))
+
+    def open_it(now):
+        monkeypatch.setenv("COURT_TODAY", now)
+        at, _ = _as(db, monkeypatch, "coach@sdvbc.org", pid=pid)
+        _go(at, "Privates")
+        at.selectbox(key="pv_edit_pick").set_value(0).run()
+        assert not at.exception, at.exception
+        return at, {b.key for b in at.button}
+
+    pid = _save(db, "Roles", 37)
+    head, _ = _head_of_first_team(db, pid)
+    _with_private(db, pid, head)
+    db.save_user("coach@sdvbc.org", "Coach", head)
+    db.save_user("cliff@sdvbc.org", "Cliff", "", False, True)
+    # The next day, still inside 24 hours: straight off, nothing to approve.
+    at, keys = open_it("2026-11-11T16:55")
+    assert "pv_cancel_ask" not in keys and "pv_edit_ask" not in keys
+    at.button(key="pv_edit_cancel").click().run()
+    # ...but not if the 24 hours run out before they say yes
+    monkeypatch.setenv("COURT_TODAY", "2026-11-11T17:05")
+    at.button(key="pv_cancel_yes").click().run()
+    assert not at.exception, at.exception
+    assert booked() == 1
+    at, _ = open_it("2026-11-11T16:55")
+    at.button(key="pv_edit_cancel").click().run()
+    at.button(key="pv_cancel_yes").click().run()
+    assert not at.exception, at.exception
+    assert booked() == 0 and not db.requests("pending")
+    # Past 24 hours: a request, and it stays on until it's approved. They can't ask twice.
+    _with_private(db, pid, head)
+    at, keys = open_it("2026-11-11T17:05")
+    assert "pv_edit_cancel" not in keys
+    at.button(key="pv_cancel_ask").click().run()
+    assert not at.exception, at.exception
+    r = db.requests("pending")[0]
+    assert r["kind"] == "private_cancel" and booked() == 1
+    _, keys = open_it("2026-11-13")
+    assert not keys & {"pv_cancel_ask", "pv_edit_cancel"}
+    at2, _ = _as(db, monkeypatch, "cliff@sdvbc.org", pid=pid)
+    _go(at2, "Requests")
+    at2.button(key=f"rq_ok_{r['id']}").click().run()
+    assert not at2.exception, at2.exception
+    assert db.get_request(r["id"])["status"] == "approved" and booked() == 0
+
+
 def test_add_coaches_from_schedule(db, monkeypatch):
     at, pid = _as(db, monkeypatch, "matthew@sdvbc.org", seed=34)
     _go(at, "Access")

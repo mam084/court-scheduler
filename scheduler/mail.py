@@ -42,7 +42,7 @@ def new_request(req: dict, link: str = "") -> tuple[str, str, str]:
 
 def private_cancelled(who: str, email: str, summary: str, note: str = "", link: str = "") -> tuple[str, str, str]:
     """To the scheduling admins, just so they know (Dec 2026): a coach cancelled one of their own privates.
-    Cancelling needs no approval; changing or adding one still does."""
+    Cancelling needs no approval until 24 hours after it ended; changing or adding one always does."""
     subject = f"{who} cancelled a private: {summary}"
     extra = f"\nNote: {note}" if note else ""
     text = (f"{who} ({email}) cancelled one of their privates:\n\n  {summary}{extra}\n\n"

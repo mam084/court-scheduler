@@ -232,9 +232,13 @@ listed teams), then either or both:
 - **Privates can be changed** (Privates → Change a private): admins change a
   private's coach, date, time, court, type, team, players or note, or remove it,
   straight away, with the same conflict warnings as booking. Coaches ask to
-  change or cancel one of their own upcoming privates; it goes to Requests,
-  and nothing changes until a scheduling admin approves it. If the private was
-  changed or removed in the meantime, the request can't be approved.
+  change one of their own upcoming privates; it goes to Requests, and nothing
+  changes until a scheduling admin approves it. If the private was changed or
+  removed in the meantime, the request can't be approved.
+- **Cancelling a private:** coaches cancel their own without approval, up to
+  24 hours after it ends (the scheduling admins get an email). After that,
+  cancelling is a request a scheduling admin has to approve, and the private
+  stays on until then. The 24 is `CANCEL_HOURS` in `scheduler/privates.py`.
 - **Coaches** only ask for changes. Scheduling admins approve them, and only
   admins change preferences and no-dates.
 - **Google Calendar:** each team's calendar gets its practices and tournaments.
