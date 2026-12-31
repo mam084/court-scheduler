@@ -347,7 +347,8 @@ def change_prefs(team: str, add_wish: dict | None, add_avoid: dict | None, drop_
 
 
 def cancel_own_private(was: dict, summary: str, note: str = ""):
-    """A coach cancels one of their own privates (Dec 2026): no approval needed, unlike changing or adding one.
+    """A coach cancels one of their own privates (Dec 2026): no approval needed, unlike changing or adding one
+    (or cancelling one more than 24 hours after it ended, which is a request).
     Taken out of the latest saved copy (so nobody else's edits are overwritten), saved right away, logged,
     and the scheduling admins are emailed so they know."""
     from scheduler import privates as pv

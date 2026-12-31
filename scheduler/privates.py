@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import io
 import re
-from datetime import date
+from datetime import date, datetime, time, timedelta
 
 import pandas as pd
 from openpyxl import Workbook
@@ -30,6 +30,9 @@ from .hours import span_of
 PLAYER, TEAM, REPS = "Player", "Team", "Coach reps"
 TYPES = [PLAYER, TEAM, REPS]
 TYPE_LABELS = {PLAYER: "Player private", TEAM: "Team private", REPS: "Coach's personal reps"}
+
+# A coach can cancel their own private without approval until this long after it ends (Dec 31, 2026).
+CANCEL_HOURS = 24
 
 
 def parse_start(value) -> int:
@@ -201,6 +204,13 @@ def sheet_row(p: dict) -> dict:
 def describe(p: dict) -> str:
     """'Sun Dec 6 4:00 PM, Court 3' for a private as rows() gives it."""
     return f"{p['date']:%a %b %-d} {p['time']}, {court_name(p['court'])}"
+
+
+def cancel_needs_ok(p: dict, now: datetime) -> bool:
+    """Has it been more than CANCEL_HOURS since this private ended? A coach then has to ask a
+    scheduling admin to cancel it, instead of taking it off themselves (Dec 31, 2026)."""
+    ended = datetime.combine(p["date"], time.min, tzinfo=now.tzinfo) + timedelta(minutes=p["end"])
+    return now > ended + timedelta(hours=CANCEL_HOURS)
 
 
 def find(df: pd.DataFrame | None, was: dict, year: int) -> int | None:
